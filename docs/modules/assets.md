@@ -12,16 +12,21 @@ Tables: `assets_items`, `assets_services`. Money = integer paise. Dates = `YYYY-
 ## Behaviour
 - Setting/changing `warrantyExpiry` / `amcExpiry` creates a core Reminder 30 days before (09:00 IST; fires within a minute if already inside the window); the old reminder is replaced. Disposal or clearing the date removes it. Daily job `assets.reminder-sync` re-creates missing reminders.
 - `isPrivate`: visible only to the creating user and the user linked to `ownerPersonId` (admins do not bypass). Also applied to summary.
-- `categoryId` points at core Categories (`kind=asset`); the web UI does not manage categories yet.
+- `categoryId` points at core Categories (`kind=asset`).
+
+## Web UI
+- Add and Edit use one form: name, category (pick an existing `kind=asset` category or "+ New category…", created on save), room (free text with suggestions from existing rooms plus common rooms), owner (family member, or household), brand, model, serial, shop, purchase date, price, warranty/AMC expiry, notes, private.
+- List filters: search, room, category, status (in use / sold / disposed / all). Service entries take a next-due date and can be deleted.
+- Every control has a linked label (`components/ui/field.tsx`).
 
 ## Events
 - Publishes `asset.created {assetId,name}`, `warranty.expiring {assetId,name,kind:'warranty'|'amc',expiryDate}` (when the reminder fires, via `reminder.due`).
 
 ## NOT done
-- Web UI has no edit form for an existing asset (API PATCH exists), no category/room pickers, no owner-person picker, no tag UI.
+- No tag UI.
 - Service `nextDueDate` is stored but creates no reminder.
 - Multi-user reminders: only the creating user gets the reminder.
-- Not browser-tested; only `npm run build` and API tests.
+- Browser-checked (Step 2): create with a new category, room and owner, then edit, in headless Chromium against a local API.
 
 ## Core requests
 None.

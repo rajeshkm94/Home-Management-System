@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { EventBus } from '../src/core/events.js';
-import { formatInr, fyOf, parseFy, fyMonthIndex } from '../src/core/fy.js';
+import { addDaysIso, formatInr, fyOf, isoDateInIndia, parseFy, fyMonthIndex } from '../src/core/fy.js';
+
+describe('India dates', () => {
+  it('uses the India calendar date, not UTC, just after midnight IST', () => {
+    // 18 Dec 18:37 UTC = 19 Dec 00:07 IST (the case that showed "(31d)" instead of "(30d)")
+    expect(isoDateInIndia(new Date('2026-12-18T18:37:00Z'))).toBe('2026-12-19');
+    expect(isoDateInIndia(new Date('2026-12-18T18:29:00Z'))).toBe('2026-12-18');   // 23:59 IST
+    expect(isoDateInIndia(new Date('2027-03-31T18:30:00Z'))).toBe('2027-04-01');   // new financial year in India
+  });
+  it('adds calendar days across month and year ends', () => {
+    expect(addDaysIso('2026-12-30', 3)).toBe('2027-01-02');
+    expect(addDaysIso('2028-02-28', 1)).toBe('2028-02-29');
+  });
+});
 
 describe('event bus', () => {
   it('delivers, supports wildcards, isolates handler errors', () => {

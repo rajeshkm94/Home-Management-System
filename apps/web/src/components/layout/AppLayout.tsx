@@ -1,13 +1,12 @@
-import { Bell, Home, LogOut, Menu } from 'lucide-react';
+import { Bell, LogOut, Menu } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { navItems } from '@/modules/registry';
 import type { NavItem } from '@/modules/types';
+import { InstallApp } from '@/components/InstallApp';
+import { allNav as items } from './nav';
 
-const core: NavItem[] = [{ to: '/', label: 'Home', icon: Home, order: 0, primary: true }];
-const items = [...core, ...navItems];
 const bottom = [...items.filter((i) => i.primary).slice(0, 3), { to: '/more', label: 'More', icon: Menu } as NavItem];
 
 const link = ({ isActive }: { isActive: boolean }) =>
@@ -23,6 +22,7 @@ export default function AppLayout() {
         <nav className="flex flex-1 flex-col gap-1" aria-label="Main">
           {items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === '/'} className={link}><i.icon className="h-4 w-4" />{i.label}</NavLink>)}
         </nav>
+        <div className="px-3 pb-3"><InstallApp /></div>
         <div className="border-t pt-3 text-sm">
           <div className="px-3 font-medium">{user?.name}</div>
           <div className="px-3 pb-2 text-xs capitalize text-muted-foreground">{user?.role}</div>

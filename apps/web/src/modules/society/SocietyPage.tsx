@@ -2,16 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Field, selectClass } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { formatDate, formatPaise } from '@/lib/format';
+import { formatDate, formatPaise, todayLocal } from '@/lib/format';
 import { Attachments } from './Attachments';
 
 interface Due { id: number; kind: 'maintenance' | 'levy'; title: string; dueDate: string; amountPaise: number; status: 'unpaid' | 'paid'; paidDate: string | null; receiptNo: string | null; overdue: boolean }
 interface Notice { id: number; title: string; body: string | null; noticeDate: string; pinned: boolean }
 interface Contact { id: number; role: string; name: string; phone: string | null; email: string | null }
 const rupeesToPaise = (s: string) => Math.round(Number(s) * 100);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 function DueRow({ d }: { d: Due }) {
   const qc = useQueryClient();
@@ -41,41 +42,60 @@ function DueRow({ d }: { d: Due }) {
 function DuesTab() {
   const qc = useQueryClient();
   const dues = useQuery({ queryKey: ['society', 'dues'], queryFn: () => api.get<Due[]>('/society/dues') });
-  const [mode, setMode] = useState<'none' | 'gen' | 'levy'>('none');
+  const [mode, setMode] = useState<'none' | 'gen' | 'one'>('none');
   const [g, setG] = useState({ frequency: 'monthly', start: `${today().slice(0, 7)}-01`, count: '12', amount: '', day: '10' });
-  const [l, setL] = useState({ title: '', dueDate: today(), amount: '' });
-  const done = () => { setMode('none'); qc.invalidateQueries({ queryKey: ['society'] }); };
+  const blankOne = (kind: Due['kind']) => ({ kind, title: kind === 'levy' ? '' : `Maintenance ${new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`, period: today().slice(0, 7), dueDate: today(), amount: '', notes: '' });
+  const [o, setO] = useState(blankOne('maintenance'));
+  const open = (kind: Due['kind']) => { setO(blankOne(kind)); setMode('one'); };
+  const done = () => { setMode('none'); qc.invalidateQueries({ queryKey: ['society'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); };
   const gen = useMutation({ mutationFn: () => api.post('/society/dues/generate', { frequency: g.frequency, firstPeriodStart: g.start, count: Number(g.count), amountPaise: rupeesToPaise(g.amount), dueDayOfMonth: Number(g.day) }), onSuccess: done });
-  const levy = useMutation({ mutationFn: () => api.post('/society/dues', { kind: 'levy', title: l.title, dueDate: l.dueDate, amountPaise: rupeesToPaise(l.amount) }), onSuccess: done });
+  const one = useMutation({
+    mutationFn: () => api.post('/society/dues', {
+      kind: o.kind, title: o.title.trim(), dueDate: o.dueDate, amountPaise: rupeesToPaise(o.amount), notes: o.notes.trim() || null,
+      periodStart: o.kind === 'maintenance' && o.period ? `${o.period}-01` : null,
+    }),
+    onSuccess: done,
+  });
   const pending = dues.data?.filter((d) => d.status === 'unpaid') ?? [];
   const pendingTotal = pending.reduce((s, d) => s + d.amountPaise, 0);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{pending.length} unpaid · {formatPaise(pendingTotal)}</p>
-        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setMode('gen')}>Generate dues</Button><Button size="sm" variant="outline" onClick={() => setMode('levy')}>Special levy</Button></div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => open('maintenance')}>Add due</Button>
+          <Button size="sm" variant="outline" onClick={() => setMode('gen')}>Generate dues</Button>
+          <Button size="sm" variant="outline" onClick={() => open('levy')}>Special levy</Button>
+        </div>
       </div>
       {mode === 'gen' && (
-        <Card><CardContent className="pt-4"><form className="grid grid-cols-2 gap-2" onSubmit={(e) => { e.preventDefault(); if (g.amount) gen.mutate(); }}>
-          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={g.frequency} onChange={(e) => setG({ ...g, frequency: e.target.value })}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select>
-          <Input type="date" value={g.start} onChange={(e) => setG({ ...g, start: e.target.value })} />
-          <Input type="number" placeholder="Amount per period (₹)" value={g.amount} onChange={(e) => setG({ ...g, amount: e.target.value })} />
-          <Input type="number" placeholder="Number of periods" value={g.count} onChange={(e) => setG({ ...g, count: e.target.value })} />
-          <Input type="number" min={1} max={28} placeholder="Due day of month" value={g.day} onChange={(e) => setG({ ...g, day: e.target.value })} />
-          <div className="flex gap-2"><Button type="submit" disabled={gen.isPending}>Create</Button><Button type="button" variant="ghost" onClick={() => setMode('none')}>Cancel</Button></div>
+        <Card><CardContent className="pt-4"><form className="grid grid-cols-2 gap-3" aria-label="Generate dues" onSubmit={(e) => { e.preventDefault(); if (g.amount) gen.mutate(); }}>
+          <Field label="Frequency"><select className={selectClass} value={g.frequency} onChange={(e) => setG({ ...g, frequency: e.target.value })}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></Field>
+          <Field label="First period starts"><Input type="date" required value={g.start} onChange={(e) => setG({ ...g, start: e.target.value })} /></Field>
+          <Field label="Amount per period (₹)"><Input type="number" min="0" step="0.01" inputMode="decimal" required value={g.amount} onChange={(e) => setG({ ...g, amount: e.target.value })} /></Field>
+          <Field label="Number of periods"><Input type="number" min={1} max={60} required value={g.count} onChange={(e) => setG({ ...g, count: e.target.value })} /></Field>
+          <Field label="Due day of month"><Input type="number" min={1} max={28} required value={g.day} onChange={(e) => setG({ ...g, day: e.target.value })} /></Field>
+          <div className="col-span-2 flex gap-2"><Button type="submit" disabled={gen.isPending}>Create</Button><Button type="button" variant="ghost" onClick={() => setMode('none')}>Cancel</Button></div>
+          {gen.error && <p role="alert" className="col-span-2 text-sm text-destructive">{(gen.error as Error).message}</p>}
         </form></CardContent></Card>
       )}
-      {mode === 'levy' && (
-        <Card><CardContent className="pt-4"><form className="grid grid-cols-2 gap-2" onSubmit={(e) => { e.preventDefault(); if (l.title && l.amount) levy.mutate(); }}>
-          <Input className="col-span-2" placeholder="Levy title (e.g. Lift repair)" value={l.title} onChange={(e) => setL({ ...l, title: e.target.value })} />
-          <Input type="date" value={l.dueDate} onChange={(e) => setL({ ...l, dueDate: e.target.value })} />
-          <Input type="number" placeholder="Amount (₹)" value={l.amount} onChange={(e) => setL({ ...l, amount: e.target.value })} />
-          <div className="flex gap-2"><Button type="submit" disabled={levy.isPending}>Add</Button><Button type="button" variant="ghost" onClick={() => setMode('none')}>Cancel</Button></div>
+      {mode === 'one' && (
+        <Card><CardContent className="pt-4"><form className="grid grid-cols-2 gap-3" aria-label={o.kind === 'levy' ? 'Special levy' : 'Add due'} onSubmit={(e) => { e.preventDefault(); if (o.title.trim() && o.amount) one.mutate(); }}>
+          <Field label="Type"><select className={selectClass} value={o.kind} onChange={(e) => setO({ ...o, kind: e.target.value as Due['kind'] })}><option value="maintenance">Maintenance</option><option value="levy">Special levy</option></select></Field>
+          {o.kind === 'maintenance'
+            ? <Field label="For month"><Input type="month" value={o.period} onChange={(e) => setO({ ...o, period: e.target.value })} /></Field>
+            : <div />}
+          <Field label="Title" className="col-span-2"><Input required maxLength={160} placeholder={o.kind === 'levy' ? 'Lift repair' : undefined} value={o.title} onChange={(e) => setO({ ...o, title: e.target.value })} /></Field>
+          <Field label="Due date"><Input type="date" required value={o.dueDate} onChange={(e) => setO({ ...o, dueDate: e.target.value })} /></Field>
+          <Field label="Amount (₹)"><Input type="number" min="0" step="0.01" inputMode="decimal" required value={o.amount} onChange={(e) => setO({ ...o, amount: e.target.value })} /></Field>
+          <Field label="Notes" className="col-span-2"><Input maxLength={5000} value={o.notes} onChange={(e) => setO({ ...o, notes: e.target.value })} /></Field>
+          <div className="col-span-2 flex gap-2"><Button type="submit" disabled={one.isPending}>Add</Button><Button type="button" variant="ghost" onClick={() => setMode('none')}>Cancel</Button></div>
+          {one.error && <p role="alert" className="col-span-2 text-sm text-destructive">{(one.error as Error).message}</p>}
         </form></CardContent></Card>
       )}
       <ul className="divide-y rounded-md border">
         {dues.data?.map((d) => <DueRow key={d.id} d={d} />)}
-        {dues.data?.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">No dues yet. Use "Generate dues" to create the year.</li>}
+        {dues.data?.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">No dues yet. Use "Generate dues" to create the year, or "Add due" for one.</li>}
       </ul>
     </div>
   );
@@ -91,9 +111,9 @@ function NoticesTab() {
   const pin = useMutation({ mutationFn: (n: Notice) => api.patch(`/society/notices/${n.id}`, { pinned: !n.pinned }), onSuccess: inval });
   return (
     <div className="space-y-3">
-      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (f.title) add.mutate(); }}>
-        <Input placeholder="Notice title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <Input placeholder="Details (optional)" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
+      <form className="space-y-2" aria-label="New notice" onSubmit={(e) => { e.preventDefault(); if (f.title) add.mutate(); }}>
+        <Field label="Notice title"><Input required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field label="Details (optional)"><Input value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
         <Button type="submit" size="sm" disabled={add.isPending}>Add notice</Button>
       </form>
       {list.data?.map((n) => (
@@ -118,11 +138,11 @@ function ContactsTab() {
   const del = useMutation({ mutationFn: (id: number) => api.delete(`/society/contacts/${id}`), onSuccess: inval });
   return (
     <div className="space-y-3">
-      <form className="grid grid-cols-2 gap-2" onSubmit={(e) => { e.preventDefault(); if (f.name && f.role) add.mutate(); }}>
-        <Input placeholder="Role (Secretary, Security...)" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} />
-        <Input placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <Input type="tel" placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-        <Button type="submit" disabled={add.isPending}>Add contact</Button>
+      <form className="grid grid-cols-2 gap-3" aria-label="New contact" onSubmit={(e) => { e.preventDefault(); if (f.name && f.role) add.mutate(); }}>
+        <Field label="Role"><Input required placeholder="Secretary, Security..." value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} /></Field>
+        <Field label="Name"><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Phone"><Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <div className="flex items-end"><Button type="submit" disabled={add.isPending}>Add contact</Button></div>
       </form>
       <ul className="divide-y rounded-md border">
         {list.data?.map((c) => (

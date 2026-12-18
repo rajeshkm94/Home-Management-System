@@ -12,10 +12,13 @@ Tables: `society_dues`, `society_notices`, `society_contacts`. Money = integer p
 ## Behaviour / events
 - Each unpaid due gets a core Reminder 3 days before the due date (removed on pay, restored on unpay). When it fires and the due is still unpaid, `society.due {dueId,title,dueDate,amountPaise}` is published.
 
+## Web UI
+- Dues: "Add due" (one maintenance due: month, title, due date, amount, notes; or switch Type to special levy), "Generate dues" (monthly/quarterly series) and "Special levy" (same form, Type preset to levy). Notices and contacts forms have visible linked labels.
+
 ## NOT done
 - No edit UI for dues/notices/contacts in the web page (API PATCH exists); no per-FY grouping/report; no partial payments (single paid amount); no tags.
 - Society data is shared (no private flag). Reminders go to the user who created the due only.
-- Not browser-tested; only `npm run build` and API tests.
+- Browser-checked (Step 2) only for the new forms: add one maintenance due, labels on every dues/notices/contacts control. Paying and receipts are covered by API tests and e2e.
 
 ## Core requests
 None.

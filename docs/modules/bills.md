@@ -23,6 +23,14 @@ If tesseract is missing the scan ends `unavailable` and the UI falls back to man
 
 Private bills (`isPrivate`) are visible only to the creating user (also their attachments are set `private`). Writes need admin/adult.
 
+## Provider short codes
+`parse.ts` maps provider names (on the bill text or typed by hand) to one short code so history and trend charts group under one name:
+`providerCode(text)` returns `{name, type}` or null, `normalizeProvider(name)` returns the code or the trimmed input.
+Odisha discoms: `TPCODL` (TP Central Odisha / CESU), `TPWODL` (TP Western Odisha / WESCO), `TPNODL` (TP Northern Odisha / NESCO), `TPSODL` (TP Southern Odisha / SOUTHCO);
+others: `TPDDL`, `Tata Power`, `OESCOM`, `BRPL`/`BYPL` (BSES Rajdhani/Yamuna), `AEML` (Adani Electricity), `MSEDCL` (Mahavitaran), `BESCOM`, `TNPDCL` (TNEB/TANGEDCO), `KSEB`,
+`TGSPDCL` (TSSPDCL), `APSPDCL`, `APEPDCL`, `WBSEDCL`, `CESC`, `UPPCL`, `BEST`, `Torrent Power`, `IGL`, `MGL`, `Adani Total Gas`, `Airtel`, `Jio`, `Vi`, `BSNL`, `ACT Fibernet`, `DTH`.
+Specific patterns are matched before generic ones (regional Odisha discoms before "Tata Power"); words merely containing a code do not match (word boundaries).
+
 ## Events
 - Publishes `bill.uploaded {billId|null, scanId|null, attachmentId}` (scan upload, or a file attached directly to a bill), `bill.due {billId, provider, dueDate, amountPaise}` (relayed when the bill's core reminder fires), `bill.paid {billId, provider, amountPaise, paidOn}`.
 - Listens to `attachment.created`, `reminder.due`.
@@ -43,4 +51,5 @@ One core reminder per unpaid bill (`entityType=bill`), 09:00 IST, `remindDaysBef
 - No image pre-processing (deskew/threshold), English only, first 2 PDF pages only.
 - Trend charts compare months of one bill type; multiple consumers of the same type are summed per month (filter by provider via `/stats?provider=`, not exposed in the UI yet).
 - Web UI was type-checked and built but not exercised in a browser.
+- `normalizeProvider` is applied to OCR results only. Applying it to hand-typed providers on `POST/PATCH /items` (bills `index.ts`) is left open (it was outside the Step 2 web worker's files).
 - `bill.due` depends on the core reminder scheduler; there is no separate overdue sweep.

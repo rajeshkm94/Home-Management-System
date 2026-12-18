@@ -1,4 +1,4 @@
-# Small-server profile (4 GB RAM): proxy + api + db only. No Redis / MinIO / MQTT.
+# Small-server profile (4 GB RAM): proxy + api + db, plus a sleeping backup sidecar. No Redis / MinIO / MQTT.
 name: homehub
 
 services:
@@ -48,8 +48,12 @@ services:
       HOMEHUB_NTFY_URL: ${HOMEHUB_NTFY_URL:-}
       HOMEHUB_NTFY_DEFAULT_TOPIC: ${HOMEHUB_NTFY_DEFAULT_TOPIC:-}
       HOMEHUB_NTFY_TOKEN: ${HOMEHUB_NTFY_TOKEN:-}
+      HOMEHUB_BACKUP_STATUS_FILE: /backup-status/backup-status.json
+      HOMEHUB_BACKUP_STALE_HOURS: ${HOMEHUB_BACKUP_STALE_HOURS:-36}
+      HOMEHUB_DISK_ALERT_GB: ${HOMEHUB_DISK_ALERT_GB:-10}
     volumes:
       - ./data/files:/data/files
+      - backup-status:/backup-status:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -78,3 +82,28 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  # Nightly pg_dump + restic (dump and data/files) into BACKUP_DIR, monthly restore-test. Idles in supercronic.
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup/Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${BACKUP_TZ:-Asia/Kolkata}
+      BACKUP_CRON: ${BACKUP_CRON:-30 2 * * *}
+      RESTORE_TEST_CRON: ${RESTORE_TEST_CRON:-0 4 1 * *}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/repo          # restic repository: keep it OUTSIDE data/, ideally another disk
+      - ./data/files:/data/files:ro
+      - backup-status:/status
+    mem_limit: 768m
+
+volumes:
+  backup-status:

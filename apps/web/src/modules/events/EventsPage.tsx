@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
+import { addDaysIso } from '@/lib/format';
 import { KIND_DOT, KIND_LABEL, formatDay, todayStr, yearsLabel, ymd, type EventItem, type Kind, type Occurrence } from './shared';
 
 const nz = (s: string) => (s.trim() === '' ? null : s.trim());
@@ -34,17 +35,17 @@ function EventForm({ initial, date, onDone }: { initial?: EventItem; date: strin
   return (
     <Card><CardContent className="pt-4">
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (f.title.trim()) save.mutate(); }}>
-        <div className="space-y-1 sm:col-span-2"><Label>Title *</Label><Input value={f.title} onChange={set('title')} required /></div>
-        <div className="space-y-1"><Label>Type</Label>
+        <Field label="Title *" className="sm:col-span-2"><Input value={f.title} onChange={set('title')} required /></Field>
+        <Field label="Type">
           <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Kind, yearly: e.target.value === 'anniversary' ? true : f.yearly })}>
             {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-          </select></div>
-        <div className="space-y-1"><Label>Date *</Label><Input type="date" value={f.date} onChange={set('date')} required /></div>
-        <div className="space-y-1"><Label>Time (blank = all day)</Label><Input type="time" value={f.startTime} onChange={set('startTime')} /></div>
-        <div className="space-y-1"><Label>End date</Label><Input type="date" value={f.endDate} onChange={set('endDate')} /></div>
-        <div className="space-y-1"><Label>Location</Label><Input value={f.location} onChange={set('location')} /></div>
-        <div className="space-y-1"><Label>Remind (days before, blank = none)</Label><Input type="number" min={0} max={365} value={f.remind} onChange={set('remind')} /></div>
-        <div className="space-y-1 sm:col-span-2"><Label>Notes</Label><Input value={f.notes} onChange={set('notes')} /></div>
+          </select></Field>
+        <Field label="Date *"><Input type="date" value={f.date} onChange={set('date')} required /></Field>
+        <Field label="Time (blank = all day)"><Input type="time" value={f.startTime} onChange={set('startTime')} /></Field>
+        <Field label="End date"><Input type="date" value={f.endDate} onChange={set('endDate')} /></Field>
+        <Field label="Location"><Input value={f.location} onChange={set('location')} /></Field>
+        <Field label="Remind (days before, blank = none)"><Input type="number" min={0} max={365} value={f.remind} onChange={set('remind')} /></Field>
+        <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={set('notes')} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.yearly} onChange={set('yearly')} /> Repeats every year{yearlyDefault ? ' (counts years)' : ''}</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.isPrivate} onChange={set('isPrivate')} /> Private (only me)</label>
         <p className="text-xs text-muted-foreground sm:col-span-2">Birthdays of family members come from the People page automatically; add only other birthdays here.</p>
@@ -122,7 +123,7 @@ function MonthView({ onAdd, onEdit }: { onAdd: (date: string) => void; onEdit: (
 
 function AgendaView({ onEdit }: { onEdit: (id: number) => void }) {
   const from = todayStr();
-  const to = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+  const to = addDaysIso(from, 90);
   const q = useQuery({ queryKey: ['events', 'occ', from, to], queryFn: () => api.get<Occurrence[]>(`/events/occurrences?from=${from}&to=${to}`) });
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!q.data?.length) return <p className="text-sm text-muted-foreground">Nothing in the next 90 days.</p>;

@@ -18,7 +18,7 @@ export default function HelloPage() {
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Hello (template module)</h1>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title) add.mutate(); }}>
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New note" />
+        <Input aria-label="New note" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New note" />
         <Button type="submit" disabled={add.isPending}>Add</Button>
       </form>
       <ul className="divide-y rounded-md border">

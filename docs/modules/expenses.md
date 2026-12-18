@@ -15,6 +15,9 @@ Backend `apps/api/src/modules/expenses`, web `apps/web/src/modules/expenses`. Ta
 Categories are core `categories` with `kind=expense`; 16 defaults are inserted at startup (idempotent).
 Visibility: `isPrivate` expenses are visible only to their creator in list, reports, export and summary (admin included).
 
+## Web list
+The list tab shows one month at a time (month picker, default this month; "All months" toggles it off) and its header reads "Total for <Month YYYY>: ₹X · N expenses" ("(filtered)" when search/category is set), using `GET /expenses?from&to`.
+
 ## Events
 Publishes `expense.created { expenseId, amountPaise, categoryId, payerId, spentOn, source: manual|import|recurring }`.
 

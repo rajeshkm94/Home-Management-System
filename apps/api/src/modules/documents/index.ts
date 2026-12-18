@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { audit } from '../../core/audit.js';
 import { WRITERS } from '../../core/auth.js';
 import { attachments, categories, entityTags, reminders, tags } from '../../core/db/schema.js';
+import { addDaysIso, todayIso } from '../../core/fy.js';
 import { errorSchema, idParam, jsonify, notFound } from '../../core/http.js';
 import type { ModuleContext } from '../../core/modules.js';
 import { createReminder } from '../../core/reminders.js';
@@ -112,7 +113,7 @@ export async function register({ app, db, bus, storage, boss, guardAttachments }
     if (ownerPersonId) where.push(eq(documentsDocs.ownerPersonId, ownerPersonId));
     if (tagId) where.push(sql`${documentsDocs.id}::text in (select entity_id from entity_tags where entity_type = ${ENTITY} and tag_id = ${tagId})`);
     if (expiringInDays != null) {
-      const until = new Date(Date.now() + expiringInDays * 86_400_000).toISOString().slice(0, 10);
+      const until = addDaysIso(todayIso(), expiringInDays);
       where.push(isNotNull(documentsDocs.expiresOn), lte(documentsDocs.expiresOn, until));
     }
     let order: SQL[] = [sql`${documentsDocs.id} desc`];
@@ -163,8 +164,8 @@ export async function register({ app, db, bus, storage, boss, guardAttachments }
     items: z.array(z.object({ label: z.string(), sub: z.string().optional(), date: z.string().optional(), href: z.string().optional() })).optional(),
   })) });
   app.get('/summary', { schema: { tags: ['documents'], response: { 200: widgetSchema } } }, async (req) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const in60 = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+    const today = todayIso();
+    const in60 = addDaysIso(today, 60);
     const base = [visibleSql(req.auth.user), isNotNull(documentsDocs.expiresOn)];
     const soon = await db.select().from(documentsDocs).where(and(...base, gte(documentsDocs.expiresOn, today), lte(documentsDocs.expiresOn, in60))).orderBy(asc(documentsDocs.expiresOn)).limit(5);
     const expired = await db.select({ n: sql<number>`count(*)::int` }).from(documentsDocs).where(and(...base, sql`${documentsDocs.expiresOn} < ${today}`));
@@ -196,7 +197,7 @@ export async function register({ app, db, bus, storage, boss, guardAttachments }
 
   // Daily safety net: documents whose reminder is missing (e.g. created before reminders were possible) get one.
   await boss.work('documents.reminder_sync', async () => {
-    const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+    const until = addDaysIso(todayIso(), 90);
     const rows = await db.select().from(documentsDocs).where(and(isNotNull(documentsDocs.expiresOn), lte(documentsDocs.expiresOn, until), sql`${documentsDocs.reminderId} is null`, isNotNull(documentsDocs.createdBy)));
     for (const d of rows) await syncReminder(d, d.createdBy!);
   });

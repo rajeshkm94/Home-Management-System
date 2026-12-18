@@ -4,6 +4,7 @@ import { audit } from '../../core/audit.js';
 import { WRITERS, type User } from '../../core/auth.js';
 import { reminders } from '../../core/db/schema.js';
 import type { Db } from '../../core/db/client.js';
+import { addDaysIso, todayIso } from '../../core/fy.js';
 import { errorSchema, idParam, jsonify, notFound } from '../../core/http.js';
 import type { ModuleContext } from '../../core/modules.js';
 import { createReminder } from '../../core/reminders.js';
@@ -49,8 +50,8 @@ const serviceBody = z.object({
 });
 const serviceOut = serviceBody.extend({ id: z.number(), assetId: z.number(), createdAt: z.string() });
 
-const today = () => new Date().toISOString().slice(0, 10);
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const today = todayIso;      // India date, not UTC
+const addDays = addDaysIso;
 
 type Item = typeof assetsItems.$inferSelect;
 const visible = (u: User) => or(

@@ -12,6 +12,11 @@ export interface NavItem {
   /** Show in the mobile bottom bar (max ~3 fit; the rest live under "More"). Default false. */
   primary?: boolean;
 }
+/**
+ * Extra interactive dashboard card. The home dashboard is built from GET /api/v1/dashboard (each backend module's
+ * `summary()`), so plain numbers and lists belong there; use a widget only for something a summary cannot express
+ * (a chart, a quick-add form). Widgets render below the summary cards.
+ */
 export interface DashboardWidget {
   id: string;
   title: string;

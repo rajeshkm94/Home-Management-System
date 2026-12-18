@@ -7,7 +7,7 @@ import { HttpError, errorSchema, idParam, jsonify, notFound } from '../../core/h
 import type { ModuleContext } from '../../core/modules.js';
 import { validateRule } from '../../core/recurrence.js';
 import { deleteAttachmentsFor } from '../../core/routes/attachments.js';
-import { formatInr, fromPaise } from '../../core/fy.js';
+import { formatInr, fromPaise, todayIso } from '../../core/fy.js';
 import { DATE_FORMATS, csvCell, detectDelimiter, importHash, parseAmountPaise, parseCsv, parseDate, suggestMapping } from './csv.js';
 import { firstOccurrence, generateDue } from './recurring.js';
 import { expensesBudgets, expensesExpenses as E, expensesRecurring as R } from './schema.js';
@@ -79,7 +79,6 @@ const monthRange = (m: string) => {
   const next = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
   return { start: `${m}-01`, end: `${next}-01` };
 };
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const thisMonth = () => todayIso().slice(0, 7);
 
 export async function register({ app, bus, db, boss, storage }: ModuleContext) {

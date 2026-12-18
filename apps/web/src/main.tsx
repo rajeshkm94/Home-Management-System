@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import './index.css';
 import { AuthProvider } from './lib/auth';
+import { registerServiceWorker } from './lib/pwa';
 import { router } from './router';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -16,7 +17,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// PWA: service worker only in production builds.
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
-}
+// PWA: service worker only in production builds (see public/sw.js and lib/pwa.ts).
+registerServiceWorker();

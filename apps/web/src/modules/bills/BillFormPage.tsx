@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { api, attachmentUrl } from '@/lib/api';
 import { formatDate, formatPaise } from '@/lib/format';
 import { BILL_TYPES, TYPE_LABEL, selectCls, toPaise, toRupeesInput, type Bill, type BillType, type Scan } from './shared';
@@ -83,7 +83,7 @@ export default function BillFormPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">Scan a bill</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            <input ref={fileRef} type="file" accept="image/*,application/pdf" capture="environment" className="hidden"
+            <input ref={fileRef} type="file" aria-label="Bill photo or PDF" accept="image/*,application/pdf" capture="environment" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) { setError(''); filled.current = null; upload.mutate(f); } e.target.value = ''; }} />
             <Button type="button" variant="outline" className="w-full" onClick={() => fileRef.current?.click()} disabled={scanning}>
               {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}{scanning ? 'Reading bill...' : 'Take photo or upload image / PDF'}
@@ -134,6 +134,3 @@ export default function BillFormPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1"><Label>{label}</Label>{children}</div>;
-}

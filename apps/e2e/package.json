@@ -1,0 +1,17 @@
+{
+  "name": "@homehub/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright end-to-end tests that drive the real HomeHub web UI against a running stack (BASE_URL, default http://localhost).",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0"
+  }
+}

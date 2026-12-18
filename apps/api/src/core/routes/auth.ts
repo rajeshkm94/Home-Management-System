@@ -5,12 +5,8 @@ import { SESSION_COOKIE, createDevice, signAccessToken, type User } from '../aut
 import { apiTokens, devices, users } from '../db/schema.js';
 import { HttpError, errorSchema, idParam, jsonify, type App } from '../http.js';
 import { burnPasswordCheck, hashPassword, randomSecret, safeEqual, sha256, verifyPassword } from '../security.js';
+import userRoutes, { publicUser, userOut } from './users.js';
 
-const userOut = z.object({
-  id: z.number(), email: z.string(), name: z.string(), role: z.enum(['admin', 'adult', 'child', 'guest']),
-  personId: z.number().nullable(), notificationPrefs: z.object({ email: z.string().optional(), ntfyTopic: z.string().optional() }),
-});
-const publicUser = (u: User) => jsonify({ id: u.id, email: u.email, name: u.name, role: u.role, personId: u.personId, notificationPrefs: u.notificationPrefs });
 const credentials = z.object({ email: z.string().min(3).max(255), password: z.string().min(1).max(200) });
 const strictRate = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 const DAY = 86_400_000;
@@ -81,6 +77,35 @@ export default async function authRoutes(app: App) {
 
   app.get('/api/v1/auth/me', { onRequest: app.authenticate, schema: { tags: ['auth'], response: { 200: userOut } } }, async (req) => publicUser(req.auth.user));
 
+  app.patch('/api/v1/auth/me', {
+    onRequest: app.authenticate,
+    schema: {
+      tags: ['auth'], summary: 'Update my display name and notification preferences (email address, ntfy topic). Empty string clears a preference.',
+      body: z.object({
+        name: z.string().trim().min(1).max(120).optional(),
+        notificationPrefs: z.object({ email: z.union([z.literal(''), z.string().email().max(255)]).optional(), ntfyTopic: z.string().trim().max(64).regex(/^[A-Za-z0-9_-]*$/, 'ntfy topic may only use letters, digits, _ and -').optional() }).optional(),
+      }),
+      response: { 200: userOut, 400: errorSchema },
+    },
+  }, async (req) => {
+    const u = req.auth.user;
+    const set: Partial<typeof users.$inferInsert> = {};
+    if (req.body.name) set.name = req.body.name;
+    if (req.body.notificationPrefs) {
+      const next = { ...u.notificationPrefs };
+      for (const k of ['email', 'ntfyTopic'] as const) {
+        const v = req.body.notificationPrefs[k];
+        if (v === undefined) continue;
+        if (v.trim() === '') delete next[k]; else next[k] = v.trim();
+      }
+      set.notificationPrefs = next;
+    }
+    if (!Object.keys(set).length) return publicUser(u);
+    const [row] = await db.update(users).set(set).where(eq(users.id, u.id)).returning();
+    await audit(db, { userId: u.id, action: 'auth.profile_updated', entityType: 'user', entityId: u.id, detail: { fields: Object.keys(set) }, ip: req.ip });
+    return publicUser(row!);
+  });
+
   app.post('/api/v1/auth/change-password', {
     onRequest: app.authenticate,
     schema: { tags: ['auth'], body: z.object({ currentPassword: z.string(), newPassword: z.string().min(10).max(200) }), response: { 200: z.object({ ok: z.boolean() }), 400: errorSchema } },
@@ -135,21 +160,6 @@ export default async function authRoutes(app: App) {
     return { ok: true };
   });
 
-  // ---- users (small household: list for pickers, admin creates) ----
-  app.get('/api/v1/users', { onRequest: app.authenticate, schema: { tags: ['users'], response: { 200: z.array(userOut.pick({ id: true, name: true, role: true, personId: true })) } } }, async () => {
-    const rows = await db.select().from(users).where(eq(users.isActive, true));
-    return rows.map((u) => ({ id: u.id, name: u.name, role: u.role, personId: u.personId }));
-  });
-  app.post('/api/v1/users', {
-    onRequest: app.requireRole('admin'),
-    schema: { tags: ['users'], body: z.object({ email: z.string().email(), name: z.string().min(1).max(120), password: z.string().min(10).max(200), role: z.enum(['admin', 'adult', 'child', 'guest']).default('adult') }), response: { 201: userOut, 409: errorSchema } },
-  }, async (req, reply) => {
-    const email = req.body.email.toLowerCase();
-    const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-    if (exists) throw new HttpError(409, 'Email already in use');
-    const [u] = await db.insert(users).values({ email, name: req.body.name, role: req.body.role, passwordHash: await hashPassword(req.body.password) }).returning();
-    await audit(db, { userId: req.auth.user.id, action: 'user.created', entityType: 'user', entityId: u!.id, ip: req.ip });
-    reply.code(201);
-    return publicUser(u!);
-  });
+  // ---- users: pickers + admin user management live in users.ts ----
+  await app.register(userRoutes);
 }

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../../core/audit.js';
 import { WRITERS } from '../../core/auth.js';
 import { attachments, reminders } from '../../core/db/schema.js';
-import { formatInr, fyOf, parseFy } from '../../core/fy.js';
+import { formatInr, fyOf, parseFy, todayIso } from '../../core/fy.js';
 import { HttpError, errorSchema, idParam, jsonify, notFound } from '../../core/http.js';
 import type { ModuleContext } from '../../core/modules.js';
 import { createReminder } from '../../core/reminders.js';
@@ -30,8 +30,7 @@ export const ocr: { provider: OcrProvider } = { provider: new TesseractCliProvid
 
 export const SCAN_ENTITY = 'bill_scan';
 export const BILL_ENTITY = 'bill';
-const IST_MS = 19_800_000;
-const todayIst = () => new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
+const todayIst = todayIso;
 const money = (p: number) => formatInr(p / 100, { decimals: p % 100 === 0 ? 0 : 2 });
 
 const date = z.iso.date();

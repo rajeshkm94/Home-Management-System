@@ -1,18 +1,10 @@
-import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
-import { useAuth } from '@/lib/auth';
+import RequireAuth from '@/components/RequireAuth';
 import { moduleRoutes } from '@/modules/registry';
 import DashboardPage from '@/pages/DashboardPage';
 import LoginPage from '@/pages/LoginPage';
 import MorePage from '@/pages/MorePage';
-
-function RequireAuth() {
-  const { user, loading } = useAuth();
-  const loc = useLocation();
-  if (loading) return <div className="p-8 text-muted-foreground">Loading…</div>;
-  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
-  return <Outlet />;
-}
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -23,6 +15,11 @@ export const router = createBrowserRouter([
       children: [
         { path: '/', element: <DashboardPage /> },
         { path: '/more', element: <MorePage /> },
+        { path: '/settings', lazy: async () => ({ Component: (await import('@/pages/settings/SettingsPage')).default }) },
+        { path: '/settings/account', lazy: async () => ({ Component: (await import('@/pages/settings/AccountPage')).default }) },
+        { path: '/settings/users', lazy: async () => ({ Component: (await import('@/pages/settings/UsersPage')).default }) },
+        // the old module "Overview" page: the home page is now the single dashboard
+        { path: '/dashboard', lazy: async () => ({ Component: (await import('@/pages/RedirectHome')).default }) },
         ...moduleRoutes,
         { path: '*', element: <div className="text-muted-foreground">Page not found.</div> },
       ],

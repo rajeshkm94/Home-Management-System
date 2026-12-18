@@ -1,14 +1,16 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit } from '../../core/audit.js';
 import { WRITERS } from '../../core/auth.js';
-import { people, users } from '../../core/db/schema.js';
-import { errorSchema, jsonify, notFound } from '../../core/http.js';
+import { people, reminders, users } from '../../core/db/schema.js';
+import { todayIso } from '../../core/fy.js';
+import { HttpError, errorSchema, jsonify, notFound } from '../../core/http.js';
 import type { ModuleContext } from '../../core/modules.js';
+import { deleteAttachmentsFor } from '../../core/routes/attachments.js';
 import { peopleProfiles } from './schema.js';
 
 declare module '../../core/events.js' {
-  interface EventMap { 'people.profile_saved': { personId: number } }
+  interface EventMap { 'people.profile_saved': { personId: number }; 'people.profile_deleted': { personId: number } }
 }
 
 export const ROLES = ['parent', 'child', 'grandparent', 'relative', 'other'] as const;
@@ -43,15 +45,16 @@ const out = z.object({
 
 const PROFILE_KEYS = ['role', 'isChild', 'school', 'allergies', 'emergencyContact'] as const;
 
-function ageOf(birthday: string | null, now = new Date()): number | null {
+function ageOf(birthday: string | null, today = todayIso()): number | null {
   if (!birthday) return null;
   const [y, m, d] = birthday.split('-').map(Number) as [number, number, number];
-  let a = now.getFullYear() - y;
-  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--;
+  const [ty, tm, td] = today.split('-').map(Number) as [number, number, number];
+  let a = ty - y;
+  if (tm < m || (tm === m && td < d)) a--;
   return a >= 0 ? a : null;
 }
 
-export async function register({ app, db, bus }: ModuleContext) {
+export async function register({ app, db, bus, storage }: ModuleContext) {
   type P = typeof people.$inferSelect;
   type Pr = typeof peopleProfiles.$inferSelect;
   const merge = (p: P, pr: Pr | null | undefined, hasLogin: boolean) => jsonify({
@@ -111,6 +114,27 @@ export async function register({ app, db, bus }: ModuleContext) {
     await audit(db, { userId: req.auth.user.id, action: 'people.profile_update', entityType: 'person', entityId: id, ip: req.ip });
     bus.publish('people.profile_saved', { personId: id });
     return (await load(id))!;
+  });
+
+  // Delete a family member. Records that pointed at them (asset/bill/document owner, expense payer, event person)
+  // fall back to "household" through ON DELETE SET NULL. A person linked to a login is refused: unlink or
+  // disable the login under Settings > Users first, so an account never silently loses its profile.
+  app.delete('/profiles/:personId', {
+    onRequest: app.requireRole(...WRITERS),
+    schema: { tags: ['people'], summary: 'Delete a family member profile (refused while linked to a login)', params: z.object({ personId: z.coerce.number().int() }), response: { 200: z.object({ ok: z.boolean() }), 404: errorSchema, 409: errorSchema } },
+  }, async (req) => {
+    const id = req.params.personId;
+    const [p] = await db.select().from(people).where(eq(people.id, id));
+    if (!p || !visible(p, req.auth.user)) throw notFound('Profile not found');
+    const [login] = await db.select({ id: users.id }).from(users).where(eq(users.personId, id));
+    if (login) throw new HttpError(409, 'This person has a login. Unlink it under Settings > Users before deleting the profile.');
+    // reminders that point at the person (yearly birthday reminders are created per person by the events module)
+    await db.delete(reminders).where(and(inArray(reminders.entityType, ['event_birthday', 'person']), eq(reminders.entityId, String(id))));
+    await deleteAttachmentsFor(db, storage, 'person', String(id));
+    await db.delete(people).where(eq(people.id, id));   // people_profiles cascades
+    await audit(db, { userId: req.auth.user.id, action: 'people.profile_delete', entityType: 'person', entityId: id, detail: { fullName: p.fullName }, ip: req.ip });
+    bus.publish('people.profile_deleted', { personId: id });
+    return { ok: true };
   });
 
   app.get('/summary', {

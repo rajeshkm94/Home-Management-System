@@ -1,38 +1,167 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   test:
+    name: Lint, unit/API tests, build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/e2e/package-lock.json
       - run: npm ci
       - name: Lint (tsc + eslint)
         run: npm run lint
       - name: API tests (vitest, embedded Postgres via PGlite)
         run: npm test
       - name: Migrations are up to date with the schema
+        working-directory: apps/api
         run: |
-          cd apps/api && npx drizzle-kit generate --name ci_check
-          test -z "$(git status --porcelain -- drizzle)" || (git status --porcelain -- drizzle; echo "Schema changed without a migration: run npm run db:generate"; exit 1)
+          npx drizzle-kit generate --name ci_check
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            git status --porcelain -- drizzle
+            echo "::error::Schema changed without a migration: run npm run db:generate"
+            exit 1
+          fi
       - name: Build API and web
         run: npm run build
-  docker:
+      - name: Type-check the e2e suite
+        run: npm ci --prefix apps/e2e && npm run lint --prefix apps/e2e
+
+  e2e:
+    name: Docker images + smoke + Playwright
     runs-on: ubuntu-latest
     needs: test
+    timeout-minutes: 45
+    env:
+      BASE_URL: http://localhost
+      E2E_EMAIL: smoke@homehub.local
+      E2E_PASSWORD: ci-only-smoke-pass-123   # throwaway account inside a throwaway CI stack
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/e2e/package-lock.json
+
+      - name: Generate .env (random secrets)
+        run: |
+          cp .env.example .env
+          set_env() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
+          set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+          set_env HOMEHUB_SECRET_KEY "$(openssl rand -hex 48)"
+          set_env RESTIC_PASSWORD "$(openssl rand -hex 24)"
+          set_env HOMEHUB_COOKIE_SECURE false
+          set_env SITE_ADDRESS :80
+          set_env CADDY_TLS ""
+          # data/files is deliberately NOT chowned here: the api entrypoint must fix a root-owned bind mount itself
+          # (that is what a fresh Linux install sees), so this job exercises it.
+          mkdir -p data/postgres data/caddy backups
+
+      # One image at a time: parallel builds have exhausted memory on small machines.
+      - name: Build api image
+        run: docker compose build api
+      - name: Build proxy image (web app baked into Caddy)
+        run: docker compose build proxy
+      - name: Build backup image
+        run: docker compose build backup
+
+      - name: Start the stack
+        run: docker compose up -d --wait --wait-timeout 300 db api proxy
+      - name: Create the test admin
+        run: >
+          docker compose exec -T api node dist/cli.js create-user
+          --email="$E2E_EMAIL" --name="Smoke Test admin" --role=admin --password="$E2E_PASSWORD"
+      - name: Health
+        run: curl -fsS "$BASE_URL/health"
+
+      - name: API smoke test
+        env:
+          BASE: ${{ env.BASE_URL }}
+          EMAIL: ${{ env.E2E_EMAIL }}
+          PASSWORD: ${{ env.E2E_PASSWORD }}
+        run: node scripts/smoke.mjs
+
+      - name: Install Playwright (chromium)
+        working-directory: apps/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Playwright end-to-end tests
+        working-directory: apps/e2e
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/e2e/playwright-report/
+            apps/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Stack logs on failure
+        if: ${{ failure() }}
+        run: docker compose ps -a && docker compose logs --no-color --tail=300
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v
+
+  images-multiarch:
+    name: Multi-arch images (amd64 + arm64)
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build api image (amd64 + arm64)
+      - name: compose file is valid
+        run: POSTGRES_PASSWORD=x HOMEHUB_SECRET_KEY=x RESTIC_PASSWORD=x docker compose config -q
+      # Built only (push: false). To publish, log in to a registry (e.g. ghcr.io with packages: write) and set push + tags.
+      - name: Build api image
         uses: docker/build-push-action@v6
-        with: { context: ., file: apps/api/Dockerfile, platforms: "linux/amd64,linux/arm64", push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
-      - name: Build proxy image (amd64 + arm64)
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Build proxy image
         uses: docker/build-push-action@v6
-        with: { context: ., file: deploy/Dockerfile.proxy, platforms: "linux/amd64,linux/arm64", push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
-      - name: compose config
-        run: POSTGRES_PASSWORD=x HOMEHUB_SECRET_KEY=x docker compose config -q
+        with:
+          context: .
+          file: deploy/Dockerfile.proxy
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=proxy
+          cache-to: type=gha,scope=proxy,mode=max
+      - name: Build backup image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/backup/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=backup
+          cache-to: type=gha,scope=backup,mode=max

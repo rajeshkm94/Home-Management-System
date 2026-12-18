@@ -59,20 +59,52 @@ const BILL_DATE_LABELS = [L('bill\\s+date'), L('date\\s+of\\s+issue'), L('invoic
 const UNITS_LABELS = [L('units?\\s+consumed'), L('total\\s+units?'), L('net\\s+units?'), L('consumption\\s*\\(?\\s*(?:kwh|units?)?\\s*\\)?'), L('energy\\s+consumed'), L('units?\\s+billed'), L('billed\\s+units?')];
 const CONSUMER_RE = /\b(?:consumer|customer|account|connection|service|ca|k)\s*(?:no\.?|number|id|#)\s*[:.-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/i;
 
+/**
+ * Provider name -> short code. Order matters: specific patterns (regional discoms) come before generic ones
+ * ("Tata Power"). Legacy names map to their successor so a household's history stays under one code
+ * (CESU -> TPCODL, WESCO -> TPWODL, NESCO -> TPNODL, SOUTHCO -> TPSODL).
+ */
+const ODISHA = String.raw`\b(?:tata\s*power|tp)[\s-]*`;
 const PROVIDERS: { re: RegExp; name: string; type: BillType }[] = [
-  { re: /tata\s*power[\s-]*(?:central|northern|southern|western)?\s*odisha|tpcodl/i, name: 'TPCODL', type: 'electricity' },
-  { re: /tpnodl/i, name: 'TPNODL', type: 'electricity' }, { re: /tpsodl/i, name: 'TPSODL', type: 'electricity' }, { re: /tpwodl/i, name: 'TPWODL', type: 'electricity' },
+  { re: new RegExp(String.raw`${ODISHA}central\s+odisha|\btpcodl\b|\bcesu\b|central\s+electricity\s+supply\s+utility`, 'i'), name: 'TPCODL', type: 'electricity' },
+  { re: new RegExp(String.raw`${ODISHA}western\s+odisha|\btpwodl\b|\bwesco\b`, 'i'), name: 'TPWODL', type: 'electricity' },
+  { re: new RegExp(String.raw`${ODISHA}northern\s+odisha|\btpnodl\b|\bnesco\b`, 'i'), name: 'TPNODL', type: 'electricity' },
+  { re: new RegExp(String.raw`${ODISHA}southern\s+odisha|\btpsodl\b|\bsouthco\b`, 'i'), name: 'TPSODL', type: 'electricity' },
+  { re: /tata\s*power[\s-]*(?:ddl|delhi)|\btpddl\b|north\s+delhi\s+power/i, name: 'TPDDL', type: 'electricity' },
   { re: /tata\s*power/i, name: 'Tata Power', type: 'electricity' },
-  { re: /oescom|odisha\s+electricity/i, name: 'OESCOM', type: 'electricity' },
-  { re: /bses\s+(?:rajdhani|yamuna)/i, name: 'BSES', type: 'electricity' }, { re: /adani\s+electricity/i, name: 'Adani Electricity', type: 'electricity' },
-  { re: /msedcl|mahavitaran/i, name: 'MSEDCL', type: 'electricity' }, { re: /bescom/i, name: 'BESCOM', type: 'electricity' },
-  { re: /torrent\s+power/i, name: 'Torrent Power', type: 'electricity' }, { re: /cesu/i, name: 'CESU', type: 'electricity' },
-  { re: /indraprastha\s+gas|\bigl\b/i, name: 'Indraprastha Gas', type: 'gas' }, { re: /mahanagar\s+gas/i, name: 'Mahanagar Gas', type: 'gas' },
+  { re: /\boescom\b|odisha\s+electricity/i, name: 'OESCOM', type: 'electricity' },
+  { re: /bses\s+rajdhani|\bbrpl\b/i, name: 'BRPL', type: 'electricity' }, { re: /bses\s+yamuna|\bbypl\b/i, name: 'BYPL', type: 'electricity' },
+  { re: /adani\s+electricity|\baeml\b/i, name: 'AEML', type: 'electricity' },
+  { re: /\bmsedcl\b|mahavitaran|maharashtra\s+state\s+electricity\s+distribution/i, name: 'MSEDCL', type: 'electricity' },
+  { re: /\bbescom\b|bangalore\s+electricity\s+supply/i, name: 'BESCOM', type: 'electricity' },
+  { re: /\b(?:tneb|tangedco|tnpdcl)\b|tamil\s+nadu\s+(?:generation|power\s+distribution|electricity)/i, name: 'TNPDCL', type: 'electricity' },
+  { re: /\bkseb\b|kerala\s+state\s+electricity/i, name: 'KSEB', type: 'electricity' },
+  { re: /\b(?:ts|tg)spdcl\b|(?:telangana|tg)\s+southern\s+power/i, name: 'TGSPDCL', type: 'electricity' },
+  { re: /\bapspdcl\b/i, name: 'APSPDCL', type: 'electricity' }, { re: /\bapepdcl\b/i, name: 'APEPDCL', type: 'electricity' },
+  { re: /\bwbsedcl\b|west\s+bengal\s+state\s+electricity/i, name: 'WBSEDCL', type: 'electricity' },
+  { re: /\bcesc\b/i, name: 'CESC', type: 'electricity' },
+  { re: /\buppcl\b|uttar\s+pradesh\s+power/i, name: 'UPPCL', type: 'electricity' },
+  { re: /\bbest\b\s+(?:undertaking|electricity)|brihanmumbai\s+electric/i, name: 'BEST', type: 'electricity' },
+  { re: /torrent\s+power/i, name: 'Torrent Power', type: 'electricity' },
+  { re: /indraprastha\s+gas|\bigl\b/i, name: 'IGL', type: 'gas' }, { re: /mahanagar\s+gas|\bmgl\b/i, name: 'MGL', type: 'gas' },
   { re: /adani\s+total\s+gas/i, name: 'Adani Total Gas', type: 'gas' },
   { re: /airtel/i, name: 'Airtel', type: 'mobile' }, { re: /reliance\s+jio|\bjio\b/i, name: 'Jio', type: 'mobile' },
-  { re: /vodafone|\bvi\b\s+(?:postpaid|bill)/i, name: 'Vi', type: 'mobile' }, { re: /bsnl/i, name: 'BSNL', type: 'internet' },
-  { re: /tata\s*play|dish\s*tv|d2h|sun\s*direct/i, name: 'DTH', type: 'dth' },
+  { re: /vodafone|\bvi\b\s+(?:postpaid|bill)/i, name: 'Vi', type: 'mobile' }, { re: /\bbsnl\b/i, name: 'BSNL', type: 'internet' },
+  { re: /\bact\s+fibernet\b|atria\s+convergence/i, name: 'ACT Fibernet', type: 'internet' },
+  { re: /tata\s*play|dish\s*tv|\bd2h\b|sun\s*direct/i, name: 'DTH', type: 'dth' },
 ];
+
+/** Short code for a provider name or bill text ("TP Central Odisha Distribution Ltd" -> "TPCODL"), or null if unknown. */
+export function providerCode(text: string): { name: string; type: BillType } | null {
+  const p = PROVIDERS.find((x) => x.re.test(text));
+  return p ? { name: p.name, type: p.type } : null;
+}
+
+/** Canonical provider for a user-typed name: the short code when known, otherwise the trimmed input. */
+export function normalizeProvider(name: string): string {
+  const t = name.trim().replace(/\s+/g, ' ');
+  return providerCode(t)?.name ?? t;
+}
 
 function guessType(text: string): BillType | null {
   const t = text.toLowerCase();
@@ -89,7 +121,8 @@ export function parseBillText(raw: string): ParsedBill {
   const text = raw.replace(/\r/g, '').replace(/[ \t]+/g, ' ');
   const out: ParsedBill = { billType: null, provider: null, consumerNo: null, units: null, amountPaise: null, dueDate: null, billDate: null, periodStart: null, periodEnd: null };
 
-  for (const p of PROVIDERS) if (p.re.test(text)) { out.provider = p.name; out.billType = p.type; break; }
+  const prov = providerCode(text);
+  if (prov) { out.provider = prov.name; out.billType = prov.type; }
   out.billType = out.billType ?? guessType(text);
 
   const amt = after(text, AMOUNT_LABELS, 80);

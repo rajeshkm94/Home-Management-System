@@ -6,6 +6,7 @@ import { reminders } from '../../core/db/schema.js';
 import type { Db } from '../../core/db/client.js';
 import { errorSchema, idParam, jsonify, notFound } from '../../core/http.js';
 import type { ModuleContext } from '../../core/modules.js';
+import { todayIso } from '../../core/fy.js';
 import { createReminder } from '../../core/reminders.js';
 import { deleteAttachmentsFor } from '../../core/routes/attachments.js';
 import { societyContacts, societyDues, societyNotices } from './schema.js';
@@ -40,7 +41,7 @@ const contactBody = z.object({
 });
 const contactOut = contactBody.extend({ id: z.number(), createdAt: z.string() });
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;      // India date, not UTC
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const addMonths = (d: string, n: number) => {
   const [y, m, day] = d.split('-').map(Number) as [number, number, number];

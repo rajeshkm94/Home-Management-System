@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { attachments, reminders } from '../src/core/db/schema.js';
 import { ocr } from '../src/modules/bills/index.js';
 import { StaticOcrProvider } from '../src/modules/bills/ocr.js';
-import { findAmountPaise, findDate, parseBillText } from '../src/modules/bills/parse.js';
+import { findAmountPaise, findDate, normalizeProvider, parseBillText, providerCode } from '../src/modules/bills/parse.js';
 import { makeApp } from './helpers.js';
 
 const TPCODL = `TP CENTRAL ODISHA DISTRIBUTION LIMITED (TPCODL)
@@ -22,6 +22,30 @@ describe('bill text parser', () => {
     const p = parseBillText('Tata Power Mumbai\nCA No. 150012345678\nUnits Consumed 310\nNet Amount Payable ₹ 1,23,456.00\nLast Date of Payment 7 April 2026');
     expect(p).toMatchObject({ provider: 'Tata Power', units: 310, amountPaise: 12345600, dueDate: '2026-04-07', consumerNo: '150012345678' });
     expect(parseBillText('OESCOM bill\nTotal Amount Payable 540\nDue date 15.01.26').dueDate).toBe('2026-01-15');
+  });
+  it('maps provider names to short codes', () => {
+    const cases: [string, string][] = [
+      ['TP Central Odisha Distribution Ltd', 'TPCODL'], ['TPCODL', 'TPCODL'], ['Tata Power Central Odisha Distribution Limited', 'TPCODL'], ['CESU', 'TPCODL'],
+      ['TP Western Odisha Distribution Limited', 'TPWODL'], ['tpwodl', 'TPWODL'], ['WESCO Utility', 'TPWODL'],
+      ['TP Northern Odisha Distribution Ltd', 'TPNODL'], ['TPNODL', 'TPNODL'],
+      ['TP Southern Odisha Distribution Ltd', 'TPSODL'], ['TPSODL', 'TPSODL'],
+      ['Tata Power-DDL', 'TPDDL'], ['Tata Power Company Ltd, Mumbai', 'Tata Power'], ['tata  power', 'Tata Power'],
+      ['BESCOM', 'BESCOM'], ['Bangalore Electricity Supply Company', 'BESCOM'],
+      ['MSEDCL', 'MSEDCL'], ['Mahavitaran', 'MSEDCL'], ['BSES Rajdhani Power Ltd', 'BRPL'], ['BSES Yamuna', 'BYPL'],
+      ['Adani Electricity Mumbai Ltd', 'AEML'], ['TANGEDCO', 'TNPDCL'], ['KSEB', 'KSEB'], ['TSSPDCL', 'TGSPDCL'], ['CESC Limited', 'CESC'],
+      ['Indraprastha Gas Limited', 'IGL'], ['Mahanagar Gas', 'MGL'], ['Reliance Jio Infocomm', 'Jio'], ['Airtel Xstream Fiber', 'Airtel'],
+    ];
+    for (const [input, code] of cases) expect([input, normalizeProvider(input)]).toEqual([input, code]);
+    expect(providerCode('TP Western Odisha Distribution Ltd')).toEqual({ name: 'TPWODL', type: 'electricity' });
+    // unknown names pass through trimmed; words that merely contain a code do not match
+    expect(normalizeProvider('  Society  Water Board ')).toBe('Society Water Board');
+    expect(providerCode('Bestway Traders')).toBeNull();
+    expect(providerCode('output central odisha')).toBeNull();
+  });
+  it('parses regional Odisha discom bills without mixing them up', () => {
+    expect(parseBillText('TP WESTERN ODISHA DISTRIBUTION LIMITED\nConsumer No: 31012345678\nTotal Amount Payable 1,200.00').provider).toBe('TPWODL');
+    expect(parseBillText('TP Southern Odisha Distribution Ltd\nAmount Payable 640').provider).toBe('TPSODL');
+    expect(parseBillText('TATA POWER NORTHERN ODISHA\nNet Payable 410').provider).toBe('TPNODL');
   });
   it('returns nulls for junk and never throws', () => {
     expect(parseBillText('hello world')).toMatchObject({ amountPaise: null, dueDate: null, units: null, provider: null });
@@ -112,6 +136,11 @@ describe('bills: lifecycle, FY, stats, summary', () => {
     await settle(); expect(paid).toHaveLength(1);
     const un = (await api('POST', `/items/${b.id}/unpay`)).json();
     expect(un.status).toBe('unpaid'); expect(un.reminderId).toBeGreaterThan(0);
+  });
+
+  it('keeps hand-typed provider names exactly as entered (only OCR results are mapped to short codes)', async () => {
+    const b = (await api('POST', '/items', { provider: 'Airtel Xstream Fiber', billType: 'internet', amountPaise: 99900, dueDate: future(10) })).json();
+    expect(b.provider).toBe('Airtel Xstream Fiber');
   });
 
   it('relays reminder.due for a bill as bill.due', async () => {

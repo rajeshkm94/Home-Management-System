@@ -1,7 +1,8 @@
 /** Pure date helpers for the events module. Dates are 'YYYY-MM-DD' strings; arithmetic is done in UTC so it is timezone-safe. */
+import { todayIso } from '../../core/fy.js';
 import type { EventKind } from './schema.js';
 
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => todayIso();   // India date, not UTC
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const diffDays = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;

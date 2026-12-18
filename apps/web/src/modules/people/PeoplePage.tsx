@@ -3,8 +3,8 @@ import { Droplet, Phone, Plus, User } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { api, attachmentUrl } from '@/lib/api';
 
 interface Profile {
@@ -37,6 +37,12 @@ export default function PeoplePage() {
     onSuccess: () => { setEditing(null); setPhoto(null); setErr(''); qc.invalidateQueries({ queryKey: ['people'] }); },
     onError: (e: Error) => setErr(e.message),
   });
+  const del = useMutation({
+    mutationFn: (id: number) => api.delete(`/people/profiles/${id}`),
+    onSuccess: () => { setEditing(null); setErr(''); qc.invalidateQueries({ queryKey: ['people'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); },
+    onError: (e: Error) => setErr(e.message),
+  });
+  const current = editing?.id ? list.data?.find((p) => p.personId === editing.id) : undefined;
   const set = (k: keyof Form, v: string | boolean) => setEditing((e) => e && { ...e, form: { ...e.form, [k]: v } });
 
   return (
@@ -48,34 +54,43 @@ export default function PeoplePage() {
 
       {editing && (
         <Card><CardContent className="space-y-3 pt-4">
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-            <div><Label>Name</Label><Input required value={editing.form.fullName} onChange={(e) => set('fullName', e.target.value)} /></div>
-            <div><Label>Role</Label>
+          <form className="grid gap-3 sm:grid-cols-2" aria-label={editing.id ? 'Edit family member' : 'New family member'} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+            <Field label="Name"><Input required value={editing.form.fullName} onChange={(e) => set('fullName', e.target.value)} /></Field>
+            <Field label="Role">
               <select className="h-10 w-full rounded-md border border-input bg-background px-3" value={editing.form.role} onChange={(e) => set('role', e.target.value)}>
                 {ROLES.map((r) => <option key={r}>{r}</option>)}
-              </select></div>
-            <div><Label>Birthday</Label><Input type="date" value={editing.form.birthday} onChange={(e) => set('birthday', e.target.value)} /></div>
-            <div><Label>Blood group</Label><Input value={editing.form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="O+" /></div>
-            <div><Label>Phone</Label><Input type="tel" value={editing.form.phone} onChange={(e) => set('phone', e.target.value)} /></div>
-            <div><Label>Email</Label><Input type="email" value={editing.form.email} onChange={(e) => set('email', e.target.value)} /></div>
-            <div><Label>School / work</Label><Input value={editing.form.school} onChange={(e) => set('school', e.target.value)} /></div>
-            <div><Label>Allergies</Label><Input value={editing.form.allergies} onChange={(e) => set('allergies', e.target.value)} /></div>
-            <div className="sm:col-span-2"><Label>Emergency contact</Label><Input value={editing.form.emergencyContact} onChange={(e) => set('emergencyContact', e.target.value)} /></div>
-            <div><Label>Photo</Label><Input type="file" accept="image/*" capture="user" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></div>
+              </select></Field>
+            <Field label="Birthday"><Input type="date" value={editing.form.birthday} onChange={(e) => set('birthday', e.target.value)} /></Field>
+            <Field label="Blood group"><Input value={editing.form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="O+" /></Field>
+            <Field label="Phone"><Input type="tel" value={editing.form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+            <Field label="Email"><Input type="email" value={editing.form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+            <Field label="School / work"><Input value={editing.form.school} onChange={(e) => set('school', e.target.value)} /></Field>
+            <Field label="Allergies"><Input value={editing.form.allergies} onChange={(e) => set('allergies', e.target.value)} /></Field>
+            <Field label="Emergency contact" className="sm:col-span-2"><Input value={editing.form.emergencyContact} onChange={(e) => set('emergencyContact', e.target.value)} /></Field>
+            <Field label="Photo"><Input type="file" accept="image/*" capture="user" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></Field>
             <label className="flex items-center gap-2 text-sm self-end"><input type="checkbox" checked={editing.form.isPrivate} onChange={(e) => set('isPrivate', e.target.checked)} />Private (only me and admins)</label>
             {err && <p className="text-sm text-destructive sm:col-span-2">{err}</p>}
             <div className="flex gap-2 sm:col-span-2">
               <Button type="submit" disabled={save.isPending}>Save</Button>
               <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+              {current && (
+                <Button type="button" variant="destructive" className="ml-auto" disabled={del.isPending || current.hasLogin}
+                  title={current.hasLogin ? 'This person has a login: unlink it under Settings > Users first' : undefined}
+                  onClick={() => { if (window.confirm(`Delete ${current.fullName}? Their documents, assets and expenses stay, marked as household.`)) del.mutate(current.personId); }}>
+                  Delete
+                </Button>
+              )}
             </div>
+            {current?.hasLogin && <p className="text-xs text-muted-foreground sm:col-span-2">{current.fullName} has a login, so the profile cannot be deleted. Unlink it under Settings &gt; Users first.</p>}
           </form>
         </CardContent></Card>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.data?.map((p) => (
-          <Card key={p.personId} className="cursor-pointer" onClick={() => setEditing({ id: p.personId, form: { ...blank, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v != null)) } as Form })}>
-            <CardContent className="flex gap-3 pt-4">
+          <Card key={p.personId}>
+            <button type="button" aria-label={`Edit ${p.fullName}`} className="flex w-full gap-3 p-4 text-left md:p-6"
+              onClick={() => setEditing({ id: p.personId, form: { ...blank, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v != null)) } as Form })}>
               {p.photoAttachmentId
                 ? <img src={attachmentUrl(p.photoAttachmentId)} alt="" className="h-14 w-14 rounded-full object-cover" />
                 : <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted"><User className="h-6 w-6 text-muted-foreground" /></div>}
@@ -85,7 +100,7 @@ export default function PeoplePage() {
                 {p.bloodGroup && <div className="flex items-center gap-1"><Droplet className="h-3 w-3" />{p.bloodGroup}</div>}
                 {p.phone && <div className="flex items-center gap-1"><Phone className="h-3 w-3" />{p.phone}</div>}
               </div>
-            </CardContent>
+            </button>
           </Card>
         ))}
         {list.data?.length === 0 && <p className="text-sm text-muted-foreground">No family members yet.</p>}

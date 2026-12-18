@@ -36,10 +36,10 @@ export default function RecurringTab({ categories, people }: { categories: Categ
       {!open && <Button onClick={() => setOpen(true)}>Add recurring expense</Button>}
       {open && (
         <form className="space-y-3 rounded-lg border p-4" onSubmit={(e) => { e.preventDefault(); if (f.description.trim() && Number(f.amount) > 0) add.mutate(); }}>
-          <Input placeholder="Description (e.g. House rent)" value={f.description} onChange={set('description')} required />
+          <Input aria-label="Description" placeholder="Description (e.g. House rent)" value={f.description} onChange={set('description')} required />
           <div className="grid grid-cols-2 gap-3">
-            <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Amount ₹" value={f.amount} onChange={set('amount')} required />
-            <select className={fieldCls} value={f.freq} onChange={set('freq')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option><option value="daily">Daily</option></select>
+            <Input aria-label="Amount (₹)" type="number" min="0" step="0.01" inputMode="decimal" placeholder="Amount ₹" value={f.amount} onChange={set('amount')} required />
+            <select aria-label="Frequency" className={fieldCls} value={f.freq} onChange={set('freq')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option><option value="daily">Daily</option></select>
             <label className="space-y-1 text-sm">Starts on<Input type="date" value={f.startDate} onChange={set('startDate')} required /></label>
             <label className="space-y-1 text-sm">Category<select className={fieldCls} value={f.categoryId} onChange={set('categoryId')}><option value="">None</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label className="space-y-1 text-sm">Paid by<select className={fieldCls} value={f.payerId} onChange={set('payerId')}><option value="">Not set</option>{people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}</select></label>

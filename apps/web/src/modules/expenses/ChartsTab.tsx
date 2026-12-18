@@ -32,7 +32,7 @@ export default function ChartsTab({ categories }: { categories: Category[] }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="max-w-[12rem]" />
+        <Input aria-label="Month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="max-w-[12rem]" />
         <div className="text-lg font-semibold">{formatPaise(rep.data?.totalSpentPaise ?? 0)}</div>
       </div>
 
@@ -50,7 +50,7 @@ export default function ChartsTab({ categories }: { categories: Category[] }) {
             )}
             {l.categoryId != null && (editing === l.categoryId
               ? <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setBudget.mutate({ id: l.categoryId!, rupees: Number(val) || 0 }); }}>
-                  <Input type="number" min="0" inputMode="decimal" placeholder="Monthly budget ₹ (0 removes)" value={val} onChange={(e) => setVal(e.target.value)} autoFocus />
+                  <Input aria-label="Monthly budget (₹)" type="number" min="0" inputMode="decimal" placeholder="Monthly budget ₹ (0 removes)" value={val} onChange={(e) => setVal(e.target.value)} autoFocus />
                   <Button type="submit" size="sm">Save</Button>
                 </form>
               : <button className="text-xs text-primary underline" onClick={() => { setEditing(l.categoryId); setVal(l.budgetPaise ? String(l.budgetPaise / 100) : ''); }}>{l.budgetPaise != null ? 'Change budget' : 'Set budget'}</button>)}
@@ -62,7 +62,7 @@ export default function ChartsTab({ categories }: { categories: Category[] }) {
               <Button key={c.id} size="sm" variant="outline" onClick={() => { setEditing(c.id); setVal(''); }}>{c.name}</Button>))}</div>
             {editing != null && !lines.some((l) => l.categoryId === editing) && (
               <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); setBudget.mutate({ id: editing, rupees: Number(val) || 0 }); }}>
-                <Input type="number" min="0" inputMode="decimal" placeholder="Monthly budget ₹" value={val} onChange={(e) => setVal(e.target.value)} />
+                <Input aria-label="Monthly budget (₹)" type="number" min="0" inputMode="decimal" placeholder="Monthly budget ₹" value={val} onChange={(e) => setVal(e.target.value)} />
                 <Button type="submit" size="sm">Save</Button>
               </form>)}
           </details>

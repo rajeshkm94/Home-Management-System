@@ -9,6 +9,9 @@
     "dev:web": "npm run dev -w apps/web",
     "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
     "test": "npm run test -w apps/api",
-    "build": "npm run build -w apps/api && npm run build -w apps/web"
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "smoke": "node scripts/smoke.mjs",
+    "e2e:install": "npm ci --prefix apps/e2e && npx --prefix apps/e2e playwright install chromium",
+    "e2e": "npm test --prefix apps/e2e"
   }
 }

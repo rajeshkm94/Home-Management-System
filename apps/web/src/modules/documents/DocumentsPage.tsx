@@ -3,6 +3,7 @@ import { Download, FileText, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
@@ -73,9 +74,9 @@ export default function DocumentsPage() {
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[12rem]">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search title, number, notes, scanned text" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Search documents" className="pl-9" placeholder="Search title, number, notes, scanned text" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <select className={`${sel} w-auto`} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+        <select aria-label="Filter by category" className={`${sel} w-auto`} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
           <option value="">All categories</option>
           {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -85,22 +86,22 @@ export default function DocumentsPage() {
       {editing && (
         <Card><CardContent className="pt-4">
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-            <div className="sm:col-span-2"><Label>Title</Label><Input required value={editing.form.title} onChange={(e) => set('title', e.target.value)} /></div>
-            <div><Label>Category</Label>
+            <Field label="Title" className="sm:col-span-2"><Input required value={editing.form.title} onChange={(e) => set('title', e.target.value)} /></Field>
+            <Field label="Category">
               <select className={sel} value={editing.form.categoryId} onChange={(e) => set('categoryId', e.target.value)}>
                 <option value="">-</option>{cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select></div>
-            <div><Label>Belongs to</Label>
+              </select></Field>
+            <Field label="Belongs to">
               <select className={sel} value={editing.form.ownerPersonId} onChange={(e) => set('ownerPersonId', e.target.value)}>
                 <option value="">Family (shared)</option>{people.data?.map((p) => <option key={p.personId} value={p.personId}>{p.fullName}</option>)}
-              </select></div>
-            <div><Label>Document number</Label><Input value={editing.form.docNumber} onChange={(e) => set('docNumber', e.target.value)} /></div>
-            <div><Label>Issued on</Label><Input type="date" value={editing.form.issuedOn} onChange={(e) => set('issuedOn', e.target.value)} /></div>
-            <div><Label>Expires on</Label><Input type="date" value={editing.form.expiresOn} onChange={(e) => set('expiresOn', e.target.value)} /></div>
-            <div><Label>Remind me (days before)</Label><Input type="number" min={0} value={editing.form.reminderDays} onChange={(e) => set('reminderDays', e.target.value)} /></div>
-            <div className="sm:col-span-2"><Label>Notes</Label><Input value={editing.form.notes} onChange={(e) => set('notes', e.target.value)} /></div>
+              </select></Field>
+            <Field label="Document number"><Input value={editing.form.docNumber} onChange={(e) => set('docNumber', e.target.value)} /></Field>
+            <Field label="Issued on"><Input type="date" value={editing.form.issuedOn} onChange={(e) => set('issuedOn', e.target.value)} /></Field>
+            <Field label="Expires on"><Input type="date" value={editing.form.expiresOn} onChange={(e) => set('expiresOn', e.target.value)} /></Field>
+            <Field label="Remind me (days before)"><Input type="number" min={0} value={editing.form.reminderDays} onChange={(e) => set('reminderDays', e.target.value)} /></Field>
+            <Field label="Notes" className="sm:col-span-2"><Input value={editing.form.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
             <div className="sm:col-span-2"><Label>Files (PDF or photos)</Label>
-              <Input type="file" multiple accept="application/pdf,image/*" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+              <Input aria-label="Files (PDF or photos)" type="file" multiple accept="application/pdf,image/*" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
               {current?.attachments.map((a) => (
                 <a key={a.id} href={a.downloadUrl} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1 text-sm text-primary underline"><Download className="h-3 w-3" />{a.filename}</a>
               ))}

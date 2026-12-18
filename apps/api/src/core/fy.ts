@@ -2,6 +2,17 @@
 
 export interface FinancialYear { label: string; start: string; end: string; startYear: number }
 
+/** The household's time zone (decision 4: India). "Today" must come from here, never from `toISOString()` (UTC). */
+export const APP_TIME_ZONE = 'Asia/Kolkata';
+const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Calendar date (YYYY-MM-DD) of an instant in India. Between 00:00 and 05:30 IST this differs from the UTC date. */
+export const isoDateInIndia = (at: Date = new Date()): string => ymd.format(at);
+/** Today's date in India, YYYY-MM-DD. */
+export const todayIso = (): string => isoDateInIndia();
+/** Pure calendar arithmetic on a YYYY-MM-DD string (no time zone involved). */
+export const addDaysIso = (iso: string, days: number): string =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 function parts(d: Date | string): { y: number; m: number; d: number } {

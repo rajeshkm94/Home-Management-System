@@ -24,6 +24,7 @@ import miscRoutes from './routes/misc.js';
 import peopleRoutes from './routes/people.js';
 import reminderRoutes from './routes/reminders.js';
 import { fireDueReminders } from './reminders.js';
+import { registerBackupMonitor } from './backup-status.js';
 
 declare module 'fastify' { interface FastifyInstance { dbHandle: DbHandle; bus: EventBus; jobs: JobQueue; storage: Storage; notifiers: NotifierRegistry } }
 
@@ -100,6 +101,7 @@ export async function buildApp(o: BuildOptions): Promise<App> {
   // ---- reminder scheduler: every minute ----
   await jobs.work('core.reminders.fire', async () => { await fireDueReminders({ db: dbHandle.db, bus, notifiers }); });
   await jobs.schedule('core.reminders.fire', '* * * * *');
+  await registerBackupMonitor({ db: dbHandle.db, jobs, notifiers, config, log: (err) => app.log.error({ err }, 'system alerts failed') });
 
   // ---- modules: each gets a scoped, authenticated, prefixed instance ----
   for (const m of modules) {
