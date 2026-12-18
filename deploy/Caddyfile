@@ -1,0 +1,41 @@
+# SITE_ADDRESS=":80"            -> plain HTTP on the LAN (default)
+# SITE_ADDRESS="homehub.lan" + CADDY_TLS="tls internal" -> HTTPS with Caddy's local CA (trust it on your devices)
+# Tailscale: run `tailscale serve --bg 80` on the host and keep SITE_ADDRESS=":80".
+{
+	admin off
+	auto_https disable_redirects
+}
+
+{$SITE_ADDRESS::80} {
+	{$CADDY_TLS}
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(self), geolocation=(), microphone=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 60MB
+		}
+		reverse_proxy api:8000
+	}
+	handle /health {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		@sw path /sw.js /manifest.webmanifest
+		header @sw Cache-Control "no-cache"
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

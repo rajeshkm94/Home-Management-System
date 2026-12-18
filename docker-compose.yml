@@ -1,0 +1,80 @@
+# Small-server profile (4 GB RAM): proxy + api + db only. No Redis / MinIO / MQTT.
+name: homehub
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homehub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: homehub
+    command: >
+      postgres
+      -c shared_buffers=256MB
+      -c max_connections=20
+      -c effective_cache_size=768MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+      -c wal_compression=on
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homehub -d homehub"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    shm_size: 256mb
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOMEHUB_DATABASE_URL: postgres://homehub:${POSTGRES_PASSWORD:?}@db:5432/homehub
+      HOMEHUB_SECRET_KEY: ${HOMEHUB_SECRET_KEY:?set HOMEHUB_SECRET_KEY in .env}
+      HOMEHUB_COOKIE_SECURE: ${HOMEHUB_COOKIE_SECURE:-false}
+      HOMEHUB_SMTP_HOST: ${HOMEHUB_SMTP_HOST:-}
+      HOMEHUB_SMTP_PORT: ${HOMEHUB_SMTP_PORT:-587}
+      HOMEHUB_SMTP_USER: ${HOMEHUB_SMTP_USER:-}
+      HOMEHUB_SMTP_PASSWORD: ${HOMEHUB_SMTP_PASSWORD:-}
+      HOMEHUB_SMTP_FROM: ${HOMEHUB_SMTP_FROM:-homehub@localhost}
+      HOMEHUB_SMTP_STARTTLS: ${HOMEHUB_SMTP_STARTTLS:-true}
+      HOMEHUB_NTFY_URL: ${HOMEHUB_NTFY_URL:-}
+      HOMEHUB_NTFY_DEFAULT_TOPIC: ${HOMEHUB_NTFY_DEFAULT_TOPIC:-}
+      HOMEHUB_NTFY_TOKEN: ${HOMEHUB_NTFY_TOKEN:-}
+    volumes:
+      - ./data/files:/data/files
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  proxy:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.proxy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      CADDY_TLS: ${CADDY_TLS:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./data/caddy:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
