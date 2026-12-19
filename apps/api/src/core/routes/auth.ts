@@ -10,6 +10,8 @@ import userRoutes, { publicUser, userOut } from './users.js';
 const credentials = z.object({ email: z.string().min(3).max(255), password: z.string().min(1).max(200) });
 const strictRate = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 const DAY = 86_400_000;
+/** How long the previous refresh token may be retried after a rotation (lost response on a mobile network). */
+export const REFRESH_GRACE_MS = 60_000;
 
 export default async function authRoutes(app: App) {
   const cfg = app.config;
@@ -63,7 +65,14 @@ export default async function authRoutes(app: App) {
     if (!id || !secret) throw bad;
     const [dev] = await db.select().from(devices).where(and(eq(devices.id, id), eq(devices.kind, 'mobile')));
     if (!dev || dev.revokedAt || dev.expiresAt < new Date()) throw bad;
-    if (!safeEqual(dev.secretHash, sha256(secret))) {   // old/stolen token replayed: kill the device
+    const presented = sha256(secret);
+    const isCurrent = safeEqual(dev.secretHash, presented);
+    // The token just replaced, presented again within the grace window: a retry after a lost response.
+    // Issue a new secret but keep prev/rotatedAt, so the window is not extended and the token handed out
+    // by the lost response stops working (if it was a thief, the real phone's next refresh revokes the device).
+    const isGraceRetry = !isCurrent && !!dev.prevSecretHash && !!dev.rotatedAt
+      && Date.now() - dev.rotatedAt.getTime() < REFRESH_GRACE_MS && safeEqual(dev.prevSecretHash, presented);
+    if (!isCurrent && !isGraceRetry) {   // old/stolen token replayed: kill the device
       await db.update(devices).set({ revokedAt: new Date() }).where(eq(devices.id, dev.id));
       await audit(db, { userId: dev.userId, action: 'auth.refresh_reuse', entityType: 'device', entityId: dev.id, ip: req.ip });
       throw bad;
@@ -71,11 +80,32 @@ export default async function authRoutes(app: App) {
     const [user] = await db.select().from(users).where(and(eq(users.id, dev.userId), eq(users.isActive, true)));
     if (!user) throw bad;
     const newSecret = randomSecret();
-    await db.update(devices).set({ secretHash: sha256(newSecret), lastSeenAt: new Date(), expiresAt: new Date(Date.now() + cfg.refreshTokenDays * DAY), ip: req.ip }).where(eq(devices.id, dev.id));
+    const rotation = isCurrent ? { prevSecretHash: dev.secretHash, rotatedAt: new Date() } : {};
+    await db.update(devices).set({ secretHash: sha256(newSecret), ...rotation, lastSeenAt: new Date(), expiresAt: new Date(Date.now() + cfg.refreshTokenDays * DAY), ip: req.ip }).where(eq(devices.id, dev.id));
     return { accessToken: signAccessToken(app, user, dev.id), tokenType: 'Bearer' as const, expiresIn: cfg.accessTokenMinutes * 60, refreshToken: `${dev.id}.${newSecret}`, deviceId: dev.id, user: publicUser(user) };
   });
 
   app.get('/api/v1/auth/me', { onRequest: app.authenticate, schema: { tags: ['auth'], response: { 200: userOut } } }, async (req) => publicUser(req.auth.user));
+
+  const clientConfigOut = z.object({
+    serverTime: z.string(),
+    accessTokenMinutes: z.number(),
+    maxUploadBytes: z.number(),
+    ntfy: z.object({ enabled: z.boolean(), url: z.string().nullable(), topic: z.string().nullable() }),
+  });
+  app.get('/api/v1/auth/client-config', {
+    onRequest: app.authenticate,
+    schema: { tags: ['auth'], summary: 'Settings an app needs: where to subscribe for push (ntfy) and upload limits', response: { 200: clientConfigOut } },
+  }, async (req) => {
+    const n = cfg.ntfy;
+    const enabled = !!n.url;
+    return {
+      serverTime: new Date().toISOString(),
+      accessTokenMinutes: cfg.accessTokenMinutes,
+      maxUploadBytes: cfg.maxUploadBytes,
+      ntfy: { enabled, url: enabled ? (n.publicUrl ?? n.url ?? null) : null, topic: enabled ? (req.auth.user.notificationPrefs.ntfyTopic || n.defaultTopic || null) : null },
+    };
+  });
 
   app.patch('/api/v1/auth/me', {
     onRequest: app.authenticate,

@@ -8,6 +8,7 @@ import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTyp
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { authPlugin } from './auth.js';
+import { registerIdempotency } from './idempotency.js';
 import type { Config } from './config.js';
 import { CORE_MIGRATIONS, discoverModules, type ModuleContext } from './modules.js';
 import type { DbHandle } from './db/client.js';
@@ -81,6 +82,7 @@ export async function buildApp(o: BuildOptions): Promise<App> {
   });
   await app.register(swaggerUi, { routePrefix: '/api/docs' });
   await app.register(authPlugin, { config, db: dbHandle.db });
+  registerIdempotency(app, dbHandle.db);
 
   // ---- migrations (core, then each module in its own history table) ----
   const modules = await discoverModules(config);

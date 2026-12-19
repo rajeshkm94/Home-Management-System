@@ -81,7 +81,14 @@ const monthRange = (m: string) => {
 };
 const thisMonth = () => todayIso().slice(0, 7);
 
-export async function register({ app, bus, db, boss, storage }: ModuleContext) {
+export async function register({ app, bus, db, boss, storage, guardAttachments }: ModuleContext) {
+  // Receipts follow their expense: a private expense's files are only for its creator (whatever the file's own flag says).
+  guardAttachments('expense', async (entityId, user) => {
+    const id = Number(entityId);
+    if (!Number.isInteger(id)) return false;
+    const [e] = await db.select({ isPrivate: E.isPrivate, createdBy: E.createdBy }).from(E).where(eq(E.id, id));
+    return !!e && (!e.isPrivate || e.createdBy === user.id);
+  });
   /** Private expenses are visible only to the user who created them. */
   const visible = (userId: number) => or(eq(E.isPrivate, false), eq(E.createdBy, userId))!;
 

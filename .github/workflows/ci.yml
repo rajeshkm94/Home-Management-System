@@ -41,10 +41,81 @@ jobs:
             echo "::error::Schema changed without a migration: run npm run db:generate"
             exit 1
           fi
+      - name: OpenAPI spec is up to date (docs/openapi.json feeds the Android app's models)
+        run: |
+          npm run openapi -w apps/api
+          if ! git diff --quiet -- docs/openapi.json; then
+            git diff --stat -- docs/openapi.json
+            echo "::error::docs/openapi.json is stale: run npm run openapi -w apps/api, then node scripts/gen-dart-models.mjs"
+            exit 1
+          fi
       - name: Build API and web
         run: npm run build
       - name: Type-check the e2e suite
         run: npm ci --prefix apps/e2e && npm run lint --prefix apps/e2e
+
+  mobile:
+    name: Android app (analyze, test, APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dart models match docs/openapi.json
+        working-directory: .
+        run: node scripts/gen-dart-models.mjs --check
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.9
+          cache: true
+      - run: flutter pub get
+      - name: flutter analyze
+        run: flutter analyze
+      - name: flutter test
+        run: flutter test
+      # Release signing is optional. With the repo secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD set, the APK is signed with the real upload key; without them
+      # (forks, PRs) the release build falls back to the debug key (see android/app/build.gradle.kts).
+      - name: Write android/key.properties from secrets (if set)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "No signing secrets: APK will be signed with the debug key."; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }   # .properties treats \ as an escape
+          {
+            echo "storeFile=$(esc "$RUNNER_TEMP/upload.jks")"
+            echo "storePassword=$(esc "$STORE_PASSWORD")"
+            echo "keyAlias=$(esc "${KEY_ALIAS:-upload}")"
+            echo "keyPassword=$(esc "${KEY_PASSWORD:-$STORE_PASSWORD}")"
+          } > android/key.properties
+          echo "Signing with the upload key from secrets."
+      - name: flutter build apk --release
+        run: flutter build apk --release
+      - name: Remove signing material
+        if: ${{ always() }}
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: homehub-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
 
   e2e:
     name: Docker images + smoke + Playwright

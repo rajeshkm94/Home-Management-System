@@ -25,13 +25,13 @@ const upload = async (fields: Record<string, string>, name = 'bill.pdf', type = 
 describe('attachments', () => {
   it('uploads, lists by entity, downloads only when authenticated', async () => {
     const events: unknown[] = []; t.app.bus.on('attachment.created', (p) => { events.push(p); });
-    const up = await upload({ entityType: 'bill', entityId: '42' });
+    const up = await upload({ entityType: 'note', entityId: '42' });
     expect(up.statusCode).toBe(201);
     const a = up.json();
     expect(a.filename).toBe('bill.pdf'); expect(a.size).toBe(14); expect(a.sha256).toHaveLength(64);
     expect(a.storageKey).toBeUndefined();
     expect(events).toHaveLength(1);
-    const list = await t.app.inject({ url: '/api/v1/attachments?entityType=bill&entityId=42', headers });
+    const list = await t.app.inject({ url: '/api/v1/attachments?entityType=note&entityId=42', headers });
     expect(list.json()).toHaveLength(1);
     expect((await t.app.inject(`/api/v1/attachments/${a.id}/download`)).statusCode).toBe(401);
     const dl = await t.app.inject({ url: `/api/v1/attachments/${a.id}/download`, headers });

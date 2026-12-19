@@ -1073,6 +1073,66 @@
         }
       }
     },
+    "/api/v1/auth/client-config": {
+      "get": {
+        "summary": "Settings an app needs: where to subscribe for push (ntfy) and upload limits",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "serverTime": {
+                      "type": "string"
+                    },
+                    "accessTokenMinutes": {
+                      "type": "number"
+                    },
+                    "maxUploadBytes": {
+                      "type": "number"
+                    },
+                    "ntfy": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "topic": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "url",
+                        "topic"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "serverTime",
+                    "accessTokenMinutes",
+                    "maxUploadBytes",
+                    "ntfy"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "tags": [

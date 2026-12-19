@@ -139,6 +139,10 @@ Docker services (small-server profile, see section 8): `proxy` (Caddy, also serv
 
 ## 9. Open items
 0. Android version and phone model of the two users (sets the minimum Android version), and whether sideloading an APK is fine.
+   *Until answered, the app (Step 2b) assumes:* Android 7.0 or newer (minSdk 24) and sideloading a signed APK (no Play Store).
 1. Output of `uname -m` on the server (amd64 or arm64) and the OS (Ubuntu/Debian?).
-2. Which free push service: self-hosted ntfy (recommended) or browser web push only.
+   *Until answered:* images are built for amd64 and arm64 on release tags, so either works.
+2. ~~Which free push service~~ **Decided (Step 2b): ntfy.** The server posts to `HOMEHUB_NTFY_URL` (self-hosted or ntfy.sh);
+   phones use the ntfy app and subscribe from the HomeHub app's Settings. No Firebase. Browser web push is not built.
 3. Names and roles of the two users, and which data is private to each.
+   *Until answered:* both accounts are admins; documents can be marked private (only the owner sees them).

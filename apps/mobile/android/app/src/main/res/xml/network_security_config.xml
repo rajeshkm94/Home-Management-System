@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HomeHub runs on a home server: HTTPS through Tailscale, and often plain HTTP on the home Wi-Fi
+     (http://192.168.x.x). Cleartext is allowed so the LAN fallback works; traffic never leaves the home
+     network or the Tailscale tunnel. Also trusts user-installed CAs, for Caddy's "tls internal" certificate. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </base-config>
+</network-security-config>

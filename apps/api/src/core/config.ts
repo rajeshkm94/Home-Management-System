@@ -27,6 +27,8 @@ const schema = z.object({
   HOMEHUB_NTFY_URL: z.preprocess(emptyToUndef, z.string().url().optional()),
   HOMEHUB_NTFY_DEFAULT_TOPIC: z.preprocess(emptyToUndef, z.string().optional()),
   HOMEHUB_NTFY_TOKEN: z.preprocess(emptyToUndef, z.string().optional()),
+  // The ntfy address phones subscribe to, when it differs from HOMEHUB_NTFY_URL (e.g. an internal Docker name).
+  HOMEHUB_NTFY_PUBLIC_URL: z.preprocess(emptyToUndef, z.string().url().optional()),
 });
 
 export interface Config {
@@ -45,7 +47,7 @@ export interface Config {
   jobsEnabled: boolean;
   logLevel: string;
   smtp: { host?: string; port: number; user?: string; password?: string; from: string; starttls: boolean };
-  ntfy: { url?: string; defaultTopic?: string; token?: string };
+  ntfy: { url?: string; defaultTopic?: string; token?: string; publicUrl?: string };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Partial<Config> = {}): Config {
@@ -73,7 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       from: e.HOMEHUB_SMTP_FROM,
       starttls: e.HOMEHUB_SMTP_STARTTLS,
     },
-    ntfy: { url: e.HOMEHUB_NTFY_URL, defaultTopic: e.HOMEHUB_NTFY_DEFAULT_TOPIC, token: e.HOMEHUB_NTFY_TOKEN },
+    ntfy: { url: e.HOMEHUB_NTFY_URL, defaultTopic: e.HOMEHUB_NTFY_DEFAULT_TOPIC, token: e.HOMEHUB_NTFY_TOKEN, publicUrl: e.HOMEHUB_NTFY_PUBLIC_URL },
     ...overrides,
   };
   if (cfg.env === 'prod' && (cfg.secretKey.length < 32 || cfg.secretKey.startsWith('dev-only') || cfg.secretKey.startsWith('change-me'))) {

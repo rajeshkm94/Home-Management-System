@@ -80,7 +80,20 @@ const refDateOf = (b: { billDate?: string | null; periodEnd?: string | null; due
 const toBill = (b: BillRow) => jsonify({ ...b, fy: fyOf(b.refDate).label, overdue: b.status === 'unpaid' && b.dueDate < todayIst() });
 const toScan = (s: typeof billsScans.$inferSelect) => jsonify({ ...s, parsed: s.parsed ?? null, rawText: s.rawText ?? null });
 
-export async function register({ app, db, bus, boss, storage }: ModuleContext) {
+export async function register({ app, db, bus, boss, storage, guardAttachments }: ModuleContext) {
+  // A bill's files follow the bill; a scan (before it becomes a bill) belongs to whoever started it.
+  guardAttachments(BILL_ENTITY, async (entityId, user) => {
+    const id = Number(entityId);
+    if (!Number.isInteger(id)) return false;
+    const [b] = await db.select({ isPrivate: billsBills.isPrivate, createdBy: billsBills.createdBy }).from(billsBills).where(eq(billsBills.id, id));
+    return !!b && (!b.isPrivate || b.createdBy === user.id);
+  });
+  guardAttachments(SCAN_ENTITY, async (entityId, user) => {
+    const id = Number(entityId);
+    if (!Number.isInteger(id)) return false;
+    const [s] = await db.select({ createdBy: billsScans.createdBy }).from(billsScans).where(eq(billsScans.id, id));
+    return !!s && s.createdBy === user.id;
+  });
   const visible = (uid: number): SQL => or(eq(billsBills.isPrivate, false), eq(billsBills.createdBy, uid))!;
 
   async function loadBill(id: number, uid: number): Promise<BillRow> {

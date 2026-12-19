@@ -1,4 +1,4 @@
-.PHONY: init up down logs build test lint dev-db create-user
+.PHONY: init up down logs build test lint dev-db create-user smoke mobile-test mobile-apk dart-models
 init:            ## first-time setup: folders + .env
 	mkdir -p data/postgres data/files data/caddy data/backups
 	test -f .env || cp .env.example .env
@@ -19,3 +19,13 @@ build:
 	npm run build
 dev-db:          ## Postgres only, for `npm run dev:api`
 	docker compose up -d db
+smoke:           ## API smoke test against the running stack (BASE/EMAIL/PASSWORD env vars)
+	npm run smoke
+mobile-test:     ## Android app: flutter analyze + flutter test
+	cd apps/mobile && flutter pub get && flutter analyze && flutter test
+mobile-apk:      ## Android app: release APK (signed with android/key.properties if present, else the debug key)
+	cd apps/mobile && flutter pub get && flutter build apk --release
+	@echo "APK: apps/mobile/build/app/outputs/flutter-apk/app-release.apk"
+dart-models:     ## after an API change: regenerate docs/openapi.json and apps/mobile/lib/api/models.g.dart
+	npm run openapi -w apps/api
+	node scripts/gen-dart-models.mjs

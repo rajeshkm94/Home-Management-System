@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { makeApp } from './helpers.js';
 
 let t: Awaited<ReturnType<typeof makeApp>>;
@@ -34,10 +35,42 @@ describe('auth', () => {
     expect(r1.statusCode).toBe(200);
     const fresh = r1.json();
     expect(fresh.refreshToken).not.toBe(body.refreshToken);
-    // replaying the old refresh token is treated as theft: device revoked
+    // the next token rotates normally; replaying a token two rotations old is theft: device revoked
+    const r2 = await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', payload: { refreshToken: fresh.refreshToken } });
+    expect(r2.statusCode).toBe(200);
     expect((await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', payload: { refreshToken: body.refreshToken } })).statusCode).toBe(401);
-    expect((await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', payload: { refreshToken: fresh.refreshToken } })).statusCode).toBe(401);
-    expect((await t.app.inject({ url: '/api/v1/auth/me', headers: { authorization: `Bearer ${fresh.accessToken}` } })).statusCode).toBe(401);
+    expect((await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', payload: { refreshToken: r2.json().refreshToken } })).statusCode).toBe(401);
+    expect((await t.app.inject({ url: '/api/v1/auth/me', headers: { authorization: `Bearer ${r2.json().accessToken}` } })).statusCode).toBe(401);
+  });
+  it('refresh retried within the grace window (lost response) succeeds once, and the lost token stops working', async () => {
+    const { body } = await t.bearer('a@home.test');
+    // own client address: refresh is rate-limited to 10/min per IP across this file
+    const refresh = (refreshToken: string) => t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', remoteAddress: '10.9.0.1', payload: { refreshToken } });
+    const lost = await refresh(body.refreshToken);              // response never reached the phone
+    expect(lost.statusCode).toBe(200);
+    const retry = await refresh(body.refreshToken);             // phone retries with the token it still has
+    expect(retry.statusCode).toBe(200);
+    const next = retry.json();
+    expect(next.refreshToken).not.toBe(lost.json().refreshToken);
+    expect((await refresh(next.refreshToken)).statusCode).toBe(200);    // chain continues normally
+    // the token from the lost response is now a replay: device revoked
+    expect((await refresh(lost.json().refreshToken)).statusCode).toBe(401);
+    expect((await t.app.inject({ url: '/api/v1/auth/me', headers: { authorization: `Bearer ${next.accessToken}` } })).statusCode).toBe(401);
+  });
+  it('old refresh token after the grace window revokes the device', async () => {
+    const { body } = await t.bearer('a@home.test');
+    const r1 = await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', remoteAddress: '10.9.0.2', payload: { refreshToken: body.refreshToken } });
+    const deviceId = body.deviceId as string;
+    await t.db.execute(sql`update devices set rotated_at = now() - interval '2 minutes' where id = ${deviceId}`);
+    expect((await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', remoteAddress: '10.9.0.2', payload: { refreshToken: body.refreshToken } })).statusCode).toBe(401);
+    expect((await t.app.inject({ method: 'POST', url: '/api/v1/auth/token/refresh', remoteAddress: '10.9.0.2', payload: { refreshToken: r1.json().refreshToken } })).statusCode).toBe(401);
+  });
+  it('client-config tells the app where to subscribe for push', async () => {
+    const { headers } = await t.bearer('a@home.test');
+    const r = await t.app.inject({ url: '/api/v1/auth/client-config', headers });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ accessTokenMinutes: expect.any(Number), maxUploadBytes: expect.any(Number), ntfy: { enabled: expect.any(Boolean) } });
+    expect((await t.app.inject('/api/v1/auth/client-config')).statusCode).toBe(401);
   });
   it('device list and per-device revoke kills the access token', async () => {
     const phone = await t.bearer('a@home.test', undefined, 'Pixel 8');

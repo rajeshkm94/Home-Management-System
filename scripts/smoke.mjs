@@ -60,6 +60,82 @@ if (r.status !== 200) { console.error(`Cannot log in to ${BASE} as ${EMAIL} (${r
 r = await call('GET', '/api/v1/auth/me');
 ok('/me after login', r.status === 200 && r.json.email === EMAIL.toLowerCase(), `got ${r.status}`);
 
+// ---- mobile (Android app) API: bearer tokens, client config, refresh rotation, idempotent POSTs
+// Bearer requests carry no cookie. Login and refresh are rate-limited (10/min per IP), so this section stays small.
+const mobileDevices = [];   // device ids to revoke at the end
+async function api(method, path, { token, body, headers = {} } = {}) {
+  const h = { ...headers };
+  if (token) h.authorization = `Bearer ${token}`;
+  if (body !== undefined) h['content-type'] = 'application/json';
+  const res = await fetch(BASE + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: res.status, json, headers: res.headers };
+}
+const tokenLogin = async (name) => {
+  const t = await api('POST', '/api/v1/auth/token', { body: { email: EMAIL, password: PASSWORD, deviceName: name } });
+  if (t.json?.deviceId) mobileDevices.push(t.json.deviceId);
+  return t;
+};
+const short = (x) => JSON.stringify(x).slice(0, 150);
+
+let t = await tokenLogin('smoke.mjs (mobile 1)');
+ok('mobile: token login', t.status === 200 && t.json.tokenType === 'Bearer' && !!t.json.accessToken && !!t.json.refreshToken && !!t.json.deviceId,
+  `got ${t.status} ${short(t.json)}`);
+const access1 = t.json?.accessToken;
+const refresh0 = t.json?.refreshToken;
+r = await api('GET', '/api/v1/auth/me', { token: access1 });
+ok('mobile: bearer token works', r.status === 200 && r.json.email === EMAIL.toLowerCase(), `got ${r.status}`);
+
+r = await api('GET', '/api/v1/auth/client-config');
+ok('mobile: client-config needs auth', r.status === 401, `got ${r.status}`);
+r = await api('GET', '/api/v1/auth/client-config', { token: access1 });
+const cc = r.json ?? {};
+const strOrNull = (v) => v === null || typeof v === 'string';
+ok('mobile: client-config shape', r.status === 200 && typeof cc.serverTime === 'string' && !Number.isNaN(Date.parse(cc.serverTime))
+  && typeof cc.accessTokenMinutes === 'number' && typeof cc.maxUploadBytes === 'number' && cc.maxUploadBytes > 0
+  && typeof cc.ntfy?.enabled === 'boolean' && strOrNull(cc.ntfy?.url) && strOrNull(cc.ntfy?.topic)
+  && (cc.ntfy?.enabled || (cc.ntfy?.url === null && cc.ntfy?.topic === null)), `got ${r.status} ${short(cc)}`);
+
+// Refresh rotation with the 60 s grace window: the same old refresh token twice (a retry after a lost response)
+// works both times and the retry gets yet another token. The token the "lost" first response handed out is then
+// stale: presenting it counts as theft, revokes the device, and every token of that device stops working.
+const r1 = await api('POST', '/api/v1/auth/token/refresh', { body: { refreshToken: refresh0 } });
+ok('mobile: refresh rotates the token', r1.status === 200 && !!r1.json.refreshToken && r1.json.refreshToken !== refresh0, `got ${r1.status}`);
+const r2 = await api('POST', '/api/v1/auth/token/refresh', { body: { refreshToken: refresh0 } });
+ok('mobile: refresh retry within grace window', r2.status === 200 && !!r2.json.refreshToken
+  && r2.json.refreshToken !== r1.json?.refreshToken && r2.json.refreshToken !== refresh0, `got ${r2.status} ${short(r2.json)}`);
+r = await api('POST', '/api/v1/auth/token/refresh', { body: { refreshToken: r1.json?.refreshToken } });
+ok('mobile: superseded refresh token is rejected', r.status === 401, `got ${r.status}`);
+r = await api('POST', '/api/v1/auth/token/refresh', { body: { refreshToken: r2.json?.refreshToken } });
+ok('mobile: reuse revoked the device (latest refresh token dead)', r.status === 401, `got ${r.status}`);
+r = await api('GET', '/api/v1/auth/me', { token: r2.json?.accessToken });
+ok('mobile: reuse revoked the device (access token dead)', r.status === 401, `got ${r.status}`);
+r = await call('GET', '/api/v1/auth/devices');
+ok('mobile: revoked device left the device list', r.status === 200 && Array.isArray(r.json) && !r.json.some((d) => d.id === mobileDevices[0]),
+  `got ${r.status}`);
+
+// Idempotency-Key: the offline queue retries POSTs; a replay returns the stored response and saves nothing new.
+t = await tokenLogin('smoke.mjs (mobile 2)');
+ok('mobile: second token login', t.status === 200, `got ${t.status}`);
+const access2 = t.json?.accessToken;
+const idemKey = `smoke-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+const idemDesc = `Smoke idempotent ${idemKey}`;
+const expenseBody = { amountPaise: 4321, spentOn: iso(today), description: idemDesc };
+const e1 = track(await api('POST', '/api/v1/expenses/', { token: access2, body: expenseBody, headers: { 'idempotency-key': idemKey } }), '/api/v1/expenses');
+ok('idempotency: first POST creates', e1.status === 201 && e1.json.id != null && e1.headers.get('idempotent-replay') === null,
+  `got ${e1.status} ${short(e1.json)}`);
+const e2 = track(await api('POST', '/api/v1/expenses/', { token: access2, body: expenseBody, headers: { 'idempotency-key': idemKey } }), '/api/v1/expenses');
+ok('idempotency: repeat is replayed', e2.status === 201 && e2.json.id === e1.json?.id && e2.headers.get('idempotent-replay') === 'true',
+  `got ${e2.status} id ${e2.json?.id} vs ${e1.json?.id}, replay=${e2.headers.get('idempotent-replay')}`);
+r = await api('GET', `/api/v1/expenses/?q=${encodeURIComponent(idemKey)}`, { token: access2 });
+ok('idempotency: only one row saved', r.status === 200 && r.json.items?.filter((x) => x.description === idemDesc).length === 1,
+  `got ${r.status} ${r.json.items?.length} rows`);
+r = track(await api('POST', '/api/v1/documents/', { token: access2, body: { title: 'Smoke idem conflict' }, headers: { 'idempotency-key': idemKey } }), '/api/v1/documents');
+ok('idempotency: same key on another endpoint is refused', r.status === 409, `got ${r.status} ${short(r.json)}`);
+// dedupe: the replay tracked the same expense twice
+for (let i = created.length - 1; i >= 0; i--) if (created.indexOf(created[i]) !== i) created.splice(i, 1);
+
 // ---- web app served by Caddy
 r = await call('GET', '/', undefined, true);
 ok('web app index served', r.status === 200 && /<div id="root"/.test(r.json), `got ${r.status}`);
@@ -146,6 +222,10 @@ if (!process.env.KEEP) {
   for (const path of created.reverse()) if ((await call('DELETE', path)).status === 200) removed++;
   ok('cleanup: created records deleted', removed === created.length, `${removed}/${created.length}`);
 }
+// Mobile devices are always revoked (even with KEEP): remote sign-out, as Settings > Devices does on the web.
+for (const id of mobileDevices) await call('DELETE', `/api/v1/auth/devices/${id}`);
+r = await call('GET', '/api/v1/auth/devices');
+ok('cleanup: smoke mobile devices revoked', r.status === 200 && !r.json.some?.((d) => mobileDevices.includes(d.id)), `got ${r.status}`);
 await call('POST', '/api/v1/auth/logout');   // revoke this run's device session
 
 for (const [s, n, d] of results) console.log(`${s}  ${n}${s === 'FAIL' && d ? '  -> ' + d : ''}`);

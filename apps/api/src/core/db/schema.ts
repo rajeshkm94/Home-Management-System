@@ -46,6 +46,10 @@ export const devices = pgTable('devices', {
   name: varchar('name', { length: 120 }).notNull(),
   kind: varchar('kind', { length: 12 }).$type<'web' | 'mobile' | 'cli'>().notNull(),
   secretHash: varchar('secret_hash', { length: 64 }).notNull(),
+  // Mobile refresh-token rotation: the previous secret stays valid for a short grace window, so a
+  // refresh whose response was lost on a flaky network can be retried without revoking the device.
+  prevSecretHash: varchar('prev_secret_hash', { length: 64 }),
+  rotatedAt: ts('rotated_at'),
   userAgent: varchar('user_agent', { length: 300 }),
   ip: varchar('ip', { length: 64 }),
   createdAt: createdAt(),
@@ -144,3 +148,14 @@ export const auditLog = pgTable('audit_log', {
   detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   ip: varchar('ip', { length: 64 }),
 }, (t) => [index('audit_at_idx').on(t.at)]);
+
+/** Responses to POSTs sent with an Idempotency-Key header (the app's offline queue), kept 24 h so a retry is not applied twice. */
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  key: varchar('key', { length: 80 }).notNull(),
+  method: varchar('method', { length: 8 }).notNull(),
+  url: varchar('url', { length: 300 }).notNull(),
+  statusCode: integer('status_code').notNull(),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.userId, t.key] }), index('idempotency_keys_created_idx').on(t.createdAt)]);
