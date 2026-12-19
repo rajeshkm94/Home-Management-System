@@ -100,7 +100,7 @@ Docker services (small-server profile, see section 8): `proxy` (Caddy, also serv
 - **Security:** HTTPS on the LAN, hashed passwords, per-record visibility (e.g. health data private to adults), file access only through authenticated endpoints, API tokens revocable, no ports exposed to the internet by default.
 - **Reliability:** healthchecks and `restart: unless-stopped`, nightly backup, monthly restore test, migrations run automatically on upgrade.
 - **Performance:** runs well on a small box (4 GB RAM, 2 cores, Raspberry Pi 5 or mini PC); images built for both amd64 and arm64.
-- **Maintainability:** typed code, linting, unit and API tests, one end-to-end test of each key flow (Playwright), CI that builds the images.
+- **Maintainability:** typed code, linting, unit and API tests, one end-to-end test of each key flow (Playwright). (GitHub Actions CI was removed on 2026-12-19 at the owner's request; the checks are run by hand, see README "Develop".)
 - **Upgradability:** semantic versions, changelog, one-command upgrade (`docker compose pull && up -d`).
 - **Observability:** structured logs, simple `/health` page, disk-space and backup-failure alerts.
 

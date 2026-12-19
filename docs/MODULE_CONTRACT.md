@@ -57,7 +57,7 @@ Money is stored as **integer paise**; helpers in `core/fy.ts` (`formatInr`, `toP
 ### Database and migrations
 1. Define tables in `schema.ts` (`pgTable('<name>_things', ...)`). FKs to core tables (`users`, `people`) are allowed; never FK into another module.
 2. `npm run db:generate -- <name> --name add_things` writes SQL to `src/modules/<name>/migrations/`. Commit it.
-3. At startup the core applies core migrations, then each module's, each in its own history table (`__migrations_<name>`). Never edit an applied migration; add a new one. CI fails if the schema and migrations differ (core only).
+3. At startup the core applies core migrations, then each module's, each in its own history table (`__migrations_<name>`). Never edit an applied migration; add a new one. After a schema change, run `npm run db:generate` and commit the migration; there is no automatic check.
 
 ### Events
 Add event types to the shared typed map from your own file - no core edit:

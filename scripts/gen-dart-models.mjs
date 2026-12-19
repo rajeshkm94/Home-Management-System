@@ -2,7 +2,7 @@
 // Generates the Android app's typed API layer from docs/openapi.json:
 //   apps/mobile/lib/api/models.g.dart  (model classes + ApiPaths)
 // Usage: node scripts/gen-dart-models.mjs [--check]
-//   --check: exit 1 if the generated file is not up to date (used in CI, so app and server never drift).
+//   --check: exit 1 if the generated file is not up to date (run it after an API change, so app and server never drift).
 // Only the endpoints the app uses are listed below. If one is renamed or removed on the server, generation fails.
 import fs from 'node:fs';
 import path from 'node:path';

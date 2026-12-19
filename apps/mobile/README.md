@@ -16,7 +16,7 @@ Needs Android 7.0 (API 24) or newer.
 
 The app is not in the Play Store. You install the signed APK file directly ("sideload"):
 
-1. Get `app-release.apk` (built with `make mobile-apk`, or from the `homehub-apk` artifact of an "Android app" workflow run on GitHub; start one by hand from the Actions tab if needed).
+1. Get `app-release.apk` (built with `make mobile-apk`, or `flutter build apk --release` in `apps/mobile`).
 2. Copy it to the phone (USB, Google Drive, a chat with yourself) and tap it.
 3. Android asks to allow **Install unknown apps** for the app you opened it from (Files, Chrome, Drive). Allow it, go back, tap **Install**.
 4. You can turn that permission off again afterwards.
@@ -86,7 +86,7 @@ From the repo root: `make mobile-test` (analyze + test), `make mobile-apk` (rele
 npm run openapi -w apps/api           # regenerate docs/openapi.json
 node scripts/gen-dart-models.mjs      # regenerate lib/api/models.g.dart
 ```
-Do not edit `models.g.dart` by hand. CI runs `node scripts/gen-dart-models.mjs --check` and fails if it is stale.
+Do not edit `models.g.dart` by hand. `node scripts/gen-dart-models.mjs --check` tells you if it is stale; run it after any API change.
 Endpoints the app uses are listed in `scripts/gen-dart-models.mjs`; generation fails if one disappears from the server.
 
 ## Release signing
@@ -103,7 +103,6 @@ Needs `keytool` (comes with JDK 17). It asks for a password, creates the keystor
 - **Back up the keystore file and its passwords** (password manager plus a copy off the computer). If you lose them, you cannot publish an update: everyone must uninstall the app (losing what is waiting in its offline queue) and install a newly signed one.
 - Never commit the keystore or `key.properties`.
 - Without `key.properties` the release build is signed with the debug key. Fine for testing, not for the family phones.
-- CI signs with the real key only if the repo secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 homehub-upload.jks`), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (`upload` unless you changed it) are set; `ANDROID_KEY_PASSWORD` is only needed if the key's password differs from the keystore's.
 
 ## Known limits
 

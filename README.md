@@ -77,6 +77,14 @@ npm run smoke                   # API smoke test against the running stack (BASE
 ```
 Dev tip: set `HOMEHUB_LOAD_TEMPLATE_MODULES=true` to load the `hello` example module.
 
+There is no CI. Before you push a change, run what it touches:
+```bash
+npm run lint && npm test && npm run build                          # API and web
+npm run openapi -w apps/api && node scripts/gen-dart-models.mjs    # after an API change: refresh the spec and the app's models
+cd apps/mobile && flutter analyze && flutter test                  # after an app (or API) change
+npm run e2e                                                        # browser tests against the running stack
+```
+
 ## Layout
 ```
 apps/api    Fastify API: src/core (auth, db, events, jobs, notifiers, storage), src/modules/<name>, drizzle/ (core migrations)
