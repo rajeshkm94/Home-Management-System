@@ -16,7 +16,7 @@ Needs Android 7.0 (API 24) or newer.
 
 The app is not in the Play Store. You install the signed APK file directly ("sideload"):
 
-1. Get `app-release.apk` (built with `make mobile-apk`, or from the `homehub-apk` artifact of a CI run).
+1. Get `app-release.apk` (built with `make mobile-apk`, or from the `homehub-apk` artifact of an "Android app" workflow run on GitHub; start one by hand from the Actions tab if needed).
 2. Copy it to the phone (USB, Google Drive, a chat with yourself) and tap it.
 3. Android asks to allow **Install unknown apps** for the app you opened it from (Files, Chrome, Drive). Allow it, go back, tap **Install**.
 4. You can turn that permission off again afterwards.

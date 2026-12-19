@@ -17,8 +17,9 @@ Steps refer to the delivery plan in [`docs/GOAL.md`](docs/GOAL.md) (section 7).
 - API: `GET /api/v1/auth/client-config` (signed-in only): ntfy server and topic for push, upload limit, token lifetime, server time.
 - `HOMEHUB_NTFY_PUBLIC_URL`: the ntfy address phones subscribe to when `HOMEHUB_NTFY_URL` is an internal address.
 - `scripts/gen-dart-models.mjs`: generates the app's typed API models from `docs/openapi.json`; `--check` fails when stale.
-- CI: `mobile` job (models check, `flutter analyze`, `flutter test`, release APK as an artifact, signed when the keystore secrets
-  are set) and a check that `docs/openapi.json` matches the API.
+- CI: Android workflow `mobile.yml` (models check, `flutter analyze`, `flutter test`, release APK as an artifact, signed when the
+  keystore secrets are set). It runs only when `apps/mobile/`, `docs/openapi.json` or the model generator change, on `v*` tags,
+  or by hand. Plus a check that `docs/openapi.json` matches the API.
 - Smoke test: token login, client-config, refresh rotation with the grace retry and theft detection, idempotent POST replay.
 - Makefile: `smoke`, `mobile-test`, `mobile-apk`, `dart-models`.
 
